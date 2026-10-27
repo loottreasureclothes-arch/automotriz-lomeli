@@ -311,6 +311,8 @@ async function route(req, env) {
 
   if (path === '/api/admin/login' && m === 'POST') return login(req, env);
   if (path === '/api/admin/logout' && m === 'POST') return logout(req, env);
+  /* ¿Hay sesión? Sin sesión responde 200 con user null (así la pantalla de entrar no deja un error 401 en la consola). */
+  if (path === '/api/admin/me' && m === 'GET') { const u = await currentUser(req, env); return json({user: u ? u.username : null}) }
   if (path.startsWith('/api/admin/')) {
     const user = await requireAdmin(req, env);
     if (path === '/api/admin/me') return json({user: user.username});
