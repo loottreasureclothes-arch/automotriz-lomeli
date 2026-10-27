@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f4f3f0">
+<title>Panel · Automotriz Lomelí</title>
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="panel.css?v=2">
+</head>
+<body>
+<!-- Entrada: solo usuario y contraseña (lo revisa el servidor) -->
+<main id="entrar" class="entrar" hidden>
+  <form id="loginForm" class="entrarCaja" autocomplete="on">
+    <img src="../assets/logo.svg" alt="Automotriz Lomelí" class="entrarLogo">
+    <h1>Panel Lomelí</h1>
+    <p class="muted">Entra con tu usuario y contraseña.</p>
+    <label>Usuario<input name="usuario" autocomplete="username" required autocapitalize="none" spellcheck="false"></label>
+    <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+    <p id="loginError" class="error" role="alert"></p>
+    <button class="btn btnFull" type="submit">Entrar</button>
+    <a class="volver" href="../index.html">← Volver al sitio</a>
+  </form>
+</main>
+
+<!-- Panel -->
+<div id="app" class="app" hidden>
+  <aside id="menuLateral" class="lateral" aria-label="Menú del panel">
+    <div class="marca">
+      <img src="../assets/logo.svg" alt="">
+      <div><b>Panel <span>Lomelí</span></b><small>Automotriz Lomelí</small></div>
+    </div>
+    <nav id="nav" class="nav"></nav>
+    <div class="lateralPie">
+      <a class="navLiga" href="../index.html" target="_blank" rel="noopener"><span class="ico" data-ico="web"></span>Ver el sitio</a>
+      <button type="button" id="salir" class="navLiga"><span class="ico" data-ico="salir"></span>Cerrar sesión</button>
+      <p class="muted chico" id="quien"></p>
+    </div>
+  </aside>
+  <div id="velo" class="velo" hidden></div>
+  <div class="principal">
+    <header class="cabecera">
+      <button type="button" id="abrirMenu" class="btnMenu" aria-label="Abrir menú" aria-expanded="false" aria-controls="menuLateral"><span class="ico" data-ico="menu"></span></button>
+      <div class="migas" id="migas"></div>
+      <button type="button" id="recargar" class="btn btnSuave btnChico"><span class="ico" data-ico="recargar"></span><span class="ocultaCel">Actualizar</span></button>
+    </header>
+    <main id="vista" class="vista" tabindex="-1"></main>
+  </div>
+</div>
+<div id="aviso" class="aviso" role="status" aria-live="polite" hidden></div>
+<script src="panel.js?v=2"></script>
+</body>
+</html>

@@ -22,6 +22,7 @@ cd backend && npm run dev
 
 Abre **http://127.0.0.1:8788**. (También: en Claude, `preview_start` con el nombre `lomeli-local`.)
 
+- **Panel administrativo: http://127.0.0.1:8788/panel** (también la liga "Acceso administrativo" del pie de página). Tiene Inicio (contadores), Autos, Citas, Venta de autos, Prospectos y Solicitudes de crédito. Archivos en `panel/` (HTML, CSS y JS sin compilar). Ya no hay ventana de administración dentro del sitio (se quitó `admin.js`).
 - Usuario y contraseña del panel: están en **`backend/.dev.vars`** (`ADMIN_USER` / `ADMIN_PASSWORD`). Ese archivo no se sube a git. Si lo borras, `npm run seed` crea otra contraseña.
 - Los datos locales viven en `backend/.wrangler/state`. Para empezar de cero: borra esa carpeta y corre `npm run seed`.
 - `npm run seed:reset` vuelve a cargar el inventario de `data.js` (borra los cambios del panel).
@@ -30,8 +31,8 @@ Abre **http://127.0.0.1:8788**. (También: en Claude, `preview_start` con el nom
 ## Qué ya funciona
 | Parte | Cómo |
 |---|---|
-| Acceso al panel | Solo usuario + contraseña, revisados en el servidor (PBKDF2). Sesión con cookie HttpOnly de 12 h, "Cerrar sesión", y 5 intentos fallidos = espera de 15 min. Ya no hay contraseña ni usuarios dentro de `admin.js`. |
-| Inventario | `GET /api/vehicles` (público). El panel agrega, edita, separa, oculta, marca vendido y elimina en el servidor; hasta 8 fotos (se reducen antes de subir) que se guardan en R2. "Restaurar catálogo" vuelve a los 24 autos de `data.js`. |
+| Acceso al panel (`/panel`) | Solo usuario + contraseña, revisados en el servidor (PBKDF2). Sesión con cookie HttpOnly de 12 h, "Cerrar sesión", y 5 intentos fallidos = espera de 15 min. Ya no hay contraseña ni usuarios dentro de `admin.js`. |
+| Inventario | `GET /api/vehicles` (público). El panel agrega, edita, separa, oculta, marca vendido y elimina en el servidor; hasta 8 fotos (se reducen antes de subir) que se guardan en R2. Para volver a los 24 autos de `data.js`: `npm run seed:reset`. |
 | Citas `CITA-0001` | Se guardan en el servidor; las horas ocupadas por cualquier cliente se bloquean; el cliente puede cancelar la suya desde Mi cuenta. |
 | Venta de autos `VTA-0001` | Datos + hasta 6 fotos (fotos privadas, solo el panel). |
 | Prospectos `CRE-0001` y solicitudes `SOL-0001` | Se guardan en el servidor; el panel cambia estado (la solicitud guarda historial) y elimina. |

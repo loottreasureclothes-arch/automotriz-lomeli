@@ -344,6 +344,8 @@ export default {
   async fetch(req, env) {
     const path = new URL(req.url).pathname;
     if (!path.startsWith('/api/') && !path.startsWith('/fotos/')) {
+      /* Panel administrativo: vive en /panel/ (carpeta panel/). */
+      if (path === '/panel') return Response.redirect(new URL('/panel/', req.url).toString(), 302);
       /* Sitio estático: las ligas usan "pagina.html" tal cual (como en GitHub Pages); "/" es index.html. */
       if (path.endsWith('/')) { const u = new URL(req.url); u.pathname += 'index.html'; return env.ASSETS.fetch(new Request(u, req)) }
       return env.ASSETS.fetch(req);
