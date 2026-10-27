@@ -12,14 +12,67 @@ window.L = (() => {
   function put(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true } catch { alert('No se pudo guardar. El almacenamiento del navegador está lleno o no está disponible.'); return false } }
   const LEGAL = 'Mensualidad estimada con tasa ilustrativa fija de 15% anual. No incluye IVA, seguros ni comisiones. Crédito bancario sujeto a aprobación; tasa, CAT y requisitos los define el banco. Cálculo informativo: no constituye oferta ni aprobación de crédito.';
 
-  /* Inventario */
+  /* Servidor (lomeli-api, carpeta backend/). AQUÍ se cambia la dirección: '' = mismo sitio que las páginas
+     (lo normal con `npm run dev` en backend/), o la dirección completa terminada en "/" (ej. 'https://api.lomeli.mx/').
+     Si no hay servidor (doble clic en el archivo o GitHub Pages sin backend) todo sigue funcionando como antes, en el navegador. */
+  const API_BASE = '';
+  const API_ON = !!API_BASE || (/^https?:$/.test(location.protocol) && !/\.github\.io$/.test(location.hostname));
+  const apiUrl = p => API_BASE + p;
+  /* Llamada a la API. Devuelve {ok, status, data}; offline = true si no hay servidor (no responde o no es lomeli-api). */
+  async function api(path, {method = 'GET', body, raw} = {}) {
+    if (!API_ON) return {ok: false, offline: true, data: {}};
+    try {
+      const r = await fetch(apiUrl(path), {method, credentials: API_BASE ? 'include' : 'same-origin', headers: raw ? {'content-type': raw.type} : body ? {'content-type': 'application/json'} : {}, body: raw || (body ? JSON.stringify(body) : undefined)});
+      if (!r.headers.get('x-lomeli-api')) return {ok: false, offline: true, status: r.status, data: {}};
+      const data = await r.json().catch(() => ({}));
+      return {ok: r.ok, status: r.status, data};
+    } catch { return {ok: false, offline: true, data: {}} }
+  }
+  let online = false;
+
+  /* Inventario: se muestra al instante lo último conocido (copia del servidor, cambios locales o data.js) y luego se actualiza con el servidor. */
   const valid = c => c && typeof c.id === 'string' && c.marca && c.modelo && Number.isFinite(c.price);
-  let inventory = (() => { const s = get(KEYS.inv, null); return Array.isArray(s) && s.length && s.every(valid) ? s : structuredClone(D.vehicles) })();
+  const okList = s => Array.isArray(s) && s.length && s.every(valid);
+  const API_CACHE = 'lomeli-inventory-api';
+  let inventory = (() => { const a = API_ON && get(API_CACHE, null); if (okList(a)) return a; const s = get(KEYS.inv, null); return okList(s) ? s : structuredClone(D.vehicles) })();
   const cars = () => inventory;
   const publicCars = () => inventory.filter(c => c.state === 'Disponible');
   const find = id => inventory.find(c => c.id === id);
-  function saveCars(list) { if (!put(KEYS.inv, list)) return false; inventory = list; document.dispatchEvent(new Event('lomeli:inventory')); return true }
-  function resetCars() { try { localStorage.removeItem(KEYS.inv) } catch {} inventory = structuredClone(D.vehicles); document.dispatchEvent(new Event('lomeli:inventory')) }
+  const changed = () => document.dispatchEvent(new Event('lomeli:inventory'));
+  function setCars(list, cache) { inventory = list; if (cache) { try { localStorage.setItem(API_CACHE, JSON.stringify(list)) } catch {} } changed() }
+  /* L.ready: se cumple cuando ya se intentó leer el inventario del servidor (máximo 5 s). */
+  const ready = !API_ON ? Promise.resolve(false) : Promise.race([
+    api('api/vehicles').then(r => { if (r.ok && Array.isArray(r.data.vehicles)) { online = true; setCars(r.data.vehicles.filter(valid), true); return true } return false }),
+    new Promise(res => setTimeout(() => res(false), 5000))
+  ]);
+  function saveCars(list) { if (!put(KEYS.inv, list)) return false; inventory = list; changed(); return true }
+  function resetCars() { try { localStorage.removeItem(KEYS.inv) } catch {} inventory = structuredClone(D.vehicles); changed() }
+  /* Cambios del panel: con servidor se guardan ahí; sin servidor, en este navegador como antes. Devuelven {ok, error}. */
+  const fail = r => ({ok: false, error: r.data.error || 'No se pudo guardar en el servidor. Revisa tu conexión.'});
+  async function saveCar(car) {
+    if (!online) { const ok = saveCars(find(car.id) ? inventory.map(x => x.id === car.id ? car : x) : [car, ...inventory]); return {ok, error: ok ? '' : 'No cupo en el almacenamiento del navegador. Quita algunas fotos.'} }
+    const r = await api('api/admin/vehicles/' + encodeURIComponent(car.id), {method: 'PUT', body: car}); if (!r.ok) return fail(r);
+    const v = r.data.vehicle; setCars(find(v.id) ? inventory.map(x => x.id === v.id ? v : x) : [v, ...inventory]); return {ok: true};
+  }
+  async function deleteCar(id) {
+    if (!online) return {ok: saveCars(inventory.filter(x => x.id !== id))};
+    const r = await api('api/admin/vehicles/' + encodeURIComponent(id), {method: 'DELETE'}); if (!r.ok) return fail(r);
+    setCars(inventory.filter(x => x.id !== id)); return {ok: true};
+  }
+  async function restoreCars() {
+    if (!online) { resetCars(); return {ok: true} }
+    const r = await api('api/admin/vehicles/restore', {method: 'POST', body: {vehicles: D.vehicles}}); if (!r.ok) return fail(r);
+    setCars(r.data.vehicles); return {ok: true};
+  }
+  /* Panel: lista completa (incluye ocultos) */
+  async function loadAdminCars() { const r = await api('api/admin/vehicles'); if (r.ok) { online = true; setCars(r.data.vehicles) } return r }
+  /* Sube una foto ya reducida (data:image/jpeg) a R2 y devuelve su ruta fotos/... */
+  async function uploadPhoto(dataUrl) {
+    if (!online || !String(dataUrl).startsWith('data:')) return dataUrl;
+    const blob = await (await fetch(dataUrl)).blob(), r = await api('api/admin/photos', {method: 'POST', raw: blob});
+    if (!r.ok) throw new Error(r.data.error || 'No se pudo subir una foto.');
+    return r.data.path;
+  }
   const name = c => `${c.marca} ${c.modelo}`.trim();
   /* Nombre completo del auto: el título tal cual viene en el catálogo; si no hay, se arma con marca, modelo, versión y año. */
   const fullName = c => (c.title || `${c.marca} ${c.modelo} ${c.version || ''} ${c.year || ''}`).replace(/\s+/g, ' ').trim();
@@ -49,9 +102,11 @@ window.L = (() => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#eef0f3"/><text x="320" y="225" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="64" font-weight="900" fill="#9aa1ab">${esc(String(c.marca || '').toUpperCase())}</text></svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  const okPhoto = p => /^(assets\/(catalogo\/)?[\w.-]+\.(webp|png|jpe?g)|data:image\/(jpeg|png|webp);base64,)/.test(p || '');
+  const okPhoto = p => /^(assets\/(catalogo\/)?[\w.-]+\.(webp|png|jpe?g)|fotos\/(catalogo|vehicles)\/[\w.-]+\.(webp|png|jpe?g)|data:image\/(jpeg|png|webp);base64,)/.test(p || '');
+  /* Fotos guardadas en el servidor (fotos/... y api/admin/archivo/...) se piden a la API */
+  const src = p => /^(fotos|api)\//.test(p || '') ? apiUrl(p) : p;
   function photos(c) {
-    const real = (c.photos || []).filter(okPhoto).map(src => ({src, real: true}));
+    const real = (c.photos || []).filter(okPhoto).map(p => ({src: src(p), real: true}));
     return real.length ? real : [{src: placeholder(c), real: false}];
   }
   const cover = c => photos(c)[0];
@@ -86,6 +141,15 @@ window.L = (() => {
   /* Registros locales (citas, preofertas, prospectos y alertas) */
   const list = key => { const v = get(KEYS[key], []); return Array.isArray(v) ? v : [] };
   function folio(prefix, items) { const n = items.reduce((m, x) => Math.max(m, Number(String(x.folio || '').split('-').pop()) || 0), 0) + 1; return prefix + '-' + String(n).padStart(4, '0') }
+  /* Envío al servidor de citas, venta de autos, prospectos y solicitudes. Devuelve el registro del servidor (folio, id, token),
+     null si no hay servidor (entonces se guarda solo en el navegador, como antes) o lanza Error con el mensaje para el cliente. */
+  const KIND = {citas: 'citas', pre: 'ventas', leads: 'prospectos', sol: 'solicitudes'};
+  async function send(key, item, form) {
+    const r = await api('api/' + KIND[key], {method: 'POST', body: {...item, website: form?.elements?.website?.value || ''}});
+    if (r.offline) return null;
+    if (!r.ok) throw new Error(r.data.error || 'No se pudo enviar. Intenta de nuevo.');
+    return r.data.record;
+  }
   function add(key, prefix, item) { const items = list(key), rec = {id: crypto.randomUUID(), folio: folio(prefix, items), createdAt: new Date().toISOString(), ...item}; return put(KEYS[key], [rec, ...items]) ? rec : null }
   function update(key, id, patch) { const items = list(key).map(x => x.id === id ? {...x, ...patch} : x); return put(KEYS[key], items) }
   function remove(key, id) { return put(KEYS[key], list(key).filter(x => x.id !== id)) }
@@ -160,16 +224,18 @@ window.L = (() => {
   const fmtDay = (key, opts = {weekday: 'long', day: 'numeric', month: 'long'}) => { if (!isDate(key)) return 'Fecha por confirmar'; const [y, m, d] = key.split('-').map(Number); return new Intl.DateTimeFormat('es-MX', opts).format(new Date(y, m - 1, d, 12)) };
   const PAY = ['Contado', 'Crédito', 'Mi auto a cuenta', 'Aún no lo sé'];
   function booking(root, opts = {}) {
-    const st = {branch: opts.branch || '', pay: '', car: opts.carId || '', date: '', time: ''};
+    const st = {branch: opts.branch || '', pay: '', car: opts.carId || '', date: '', time: '', srv: {}};
     const cars = publicCars();
-    root.innerHTML = `<form class="booking" novalidate>${opts.full ? `<fieldset><legend><b>1</b> Elige la sucursal</legend><div class="choiceGrid">${D.branches.map(b => `<label class="choice"><input type="radio" name="branch" value="${b.id}" ${st.branch === b.id ? 'checked' : ''} required><span><strong>${esc(b.name)}</strong><small>${esc(b.address)}</small></span></label>`).join('')}</div></fieldset><fieldset><legend><b>2</b> ¿Cómo piensas pagar?</legend><div class="chipRow">${PAY.map(p => `<label class="chipChoice"><input type="radio" name="pay" value="${p}" ${opts.pay === p ? 'checked' : ''} required><span>${p}</span></label>`).join('')}</div><label>Auto de interés <small>(opcional)</small><select name="car"><option value="">Todavía no elijo</option>${cars.map(c => `<option value="${esc(c.id)}" ${st.car === c.id ? 'selected' : ''}>${esc(fullName(c))}</option>`).join('')}</select></label></fieldset>` : `${st.branch ? `<input type="hidden" name="branch" value="${esc(st.branch)}">` : `<label>Sucursal<select name="branch">${D.branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>`}<label>¿Cómo piensas pagar?<select name="pay">${PAY.map(p => `<option ${opts.pay === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>`}<fieldset><legend>${opts.full ? '<b>3</b> ' : ''}Elige el día</legend><div class="dayRow" role="group" aria-label="Días disponibles">${nextDays().map(d => `<button type="button" class="dayBtn" data-day="${dayKey(d)}" aria-pressed="false"><small>${new Intl.DateTimeFormat('es-MX', {weekday: 'short'}).format(d)}</small><b>${d.getDate()}</b><small>${new Intl.DateTimeFormat('es-MX', {month: 'short'}).format(d)}</small></button>`).join('')}</div></fieldset><fieldset><legend>${opts.full ? '<b>4</b> ' : ''}Elige la hora</legend><div class="timeRow" role="group" aria-label="Horarios"><p class="subtle">Primero elige un día.</p></div><p class="subtle">Horario de ejemplo, pendiente de confirmar con la sucursal.</p></fieldset><fieldset><legend>${opts.full ? '<b>5</b> ' : ''}Tus datos</legend><div class="formGrid"><label>Nombre<input name="name" required maxlength="80" autocomplete="name"></label><label>Teléfono (10 dígitos)<input name="phone" type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required autocomplete="tel"></label></div><label>Correo <small>(opcional)</small><input name="email" type="email" maxlength="120" autocomplete="email"></label><label class="checkLabel"><input type="checkbox" name="ok" required> <span>Acepto el <a href="privacidad.html" target="_blank">aviso de privacidad</a>.</span></label></fieldset><p class="formError" role="alert"></p><button class="btn wide">Confirmar cita</button></form><div class="bookingDone" hidden></div>`;
+    root.innerHTML = `<form class="booking" novalidate>${opts.full ? `<fieldset><legend><b>1</b> Elige la sucursal</legend><div class="choiceGrid">${D.branches.map(b => `<label class="choice"><input type="radio" name="branch" value="${b.id}" ${st.branch === b.id ? 'checked' : ''} required><span><strong>${esc(b.name)}</strong><small>${esc(b.address)}</small></span></label>`).join('')}</div></fieldset><fieldset><legend><b>2</b> ¿Cómo piensas pagar?</legend><div class="chipRow">${PAY.map(p => `<label class="chipChoice"><input type="radio" name="pay" value="${p}" ${opts.pay === p ? 'checked' : ''} required><span>${p}</span></label>`).join('')}</div><label>Auto de interés <small>(opcional)</small><select name="car"><option value="">Todavía no elijo</option>${cars.map(c => `<option value="${esc(c.id)}" ${st.car === c.id ? 'selected' : ''}>${esc(fullName(c))}</option>`).join('')}</select></label></fieldset>` : `${st.branch ? `<input type="hidden" name="branch" value="${esc(st.branch)}">` : `<label>Sucursal<select name="branch">${D.branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>`}<label>¿Cómo piensas pagar?<select name="pay">${PAY.map(p => `<option ${opts.pay === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>`}<fieldset><legend>${opts.full ? '<b>3</b> ' : ''}Elige el día</legend><div class="dayRow" role="group" aria-label="Días disponibles">${nextDays().map(d => `<button type="button" class="dayBtn" data-day="${dayKey(d)}" aria-pressed="false"><small>${new Intl.DateTimeFormat('es-MX', {weekday: 'short'}).format(d)}</small><b>${d.getDate()}</b><small>${new Intl.DateTimeFormat('es-MX', {month: 'short'}).format(d)}</small></button>`).join('')}</div></fieldset><fieldset><legend>${opts.full ? '<b>4</b> ' : ''}Elige la hora</legend><div class="timeRow" role="group" aria-label="Horarios"><p class="subtle">Primero elige un día.</p></div><p class="subtle">Horario de ejemplo, pendiente de confirmar con la sucursal.</p></fieldset><fieldset><legend>${opts.full ? '<b>5</b> ' : ''}Tus datos</legend><div class="formGrid"><label>Nombre<input name="name" required maxlength="80" autocomplete="name"></label><label>Teléfono (10 dígitos)<input name="phone" type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required autocomplete="tel"></label></div><label>Correo <small>(opcional)</small><input name="email" type="email" maxlength="120" autocomplete="email"></label><label class="checkLabel"><input type="checkbox" name="ok" required> <span>Acepto el <a href="privacidad.html" target="_blank">aviso de privacidad</a>.</span></label></fieldset><input class="hpField" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><p class="formError" role="alert"></p><button class="btn wide">Confirmar cita</button></form><div class="bookingDone" hidden></div>`;
     const f = $('form', root), err = $('.formError', root);
     const s = session(); if (s) { f.elements.name.value = s.name || ''; f.elements.email.value = s.email || '' }
     function drawTimes() {
       const box = $('.timeRow', root); if (!st.date) return;
       const [y, m, d] = st.date.split('-').map(Number), date = new Date(y, m - 1, d, 12), now = new Date();
       const branch = f.elements.branch.value || st.branch;
-      const taken = list('citas').filter(x => x.status !== 'Cancelada' && x.date === st.date && x.branch === branch).map(x => x.time);
+      const k = branch + '|' + st.date, taken = [...list('citas').filter(x => x.status !== 'Cancelada' && x.date === st.date && x.branch === branch).map(x => x.time), ...(st.srv[k] || [])];
+      /* Horarios ocupados en el servidor (de todos los clientes): se piden una vez por día y sucursal y se vuelve a dibujar. */
+      if (online && branch && !st.srv[k]) { st.srv[k] = []; api('api/citas/ocupados?date=' + st.date + '&branch=' + encodeURIComponent(branch)).then(r => { if (r.ok) { st.srv[k] = r.data.times || []; drawTimes() } }) }
       box.innerHTML = slotsFor(date).map(t => { const [h, mi] = t.split(':').map(Number), past = dayKey(now) === st.date && (h < now.getHours() + 1 || (h === now.getHours() + 1 && mi < now.getMinutes())), off = past || taken.includes(t); return `<button type="button" class="timeBtn" data-time="${t}" aria-pressed="${st.time === t}" ${off ? 'disabled' : ''}>${t}${taken.includes(t) ? '<small>Ocupado</small>' : ''}</button>` }).join('');
       if ($('.timeBtn[aria-pressed=true]:disabled', root)) st.time = '';
     }
@@ -179,7 +245,7 @@ window.L = (() => {
       if (time && !time.disabled) { st.time = time.dataset.time; $$('[data-time]', root).forEach(b => b.setAttribute('aria-pressed', b === time)) }
     });
     f.addEventListener('change', e => { if (e.target.name === 'branch') drawTimes() });
-    f.onsubmit = e => {
+    f.onsubmit = async e => {
       e.preventDefault(); err.textContent = '';
       const el = f.elements, branch = el.branch.value || st.branch, pay = el.pay.value;
       if (!branch) return err.textContent = 'Elige una sucursal.';
@@ -191,11 +257,16 @@ window.L = (() => {
       if (el.email.value && !el.email.checkValidity()) return err.textContent = 'Revisa tu correo.';
       if (!el.ok.checked) return err.textContent = 'Acepta el aviso de privacidad para continuar.';
       const carId = (el.car && el.car.value) || st.car, c = find(carId);
-      const rec = add('citas', 'CITA', {branch, pay, carId: c ? c.id : '', carName: c ? fullName(c) : '', date: st.date, time: st.time, name: el.name.value.trim(), phone: el.phone.value, email: el.email.value.trim(), status: 'Pendiente'});
+      const item = {branch, pay, carId: c ? c.id : '', carName: c ? fullName(c) : '', date: st.date, time: st.time, name: el.name.value.trim(), phone: el.phone.value, email: el.email.value.trim(), status: 'Pendiente'};
+      const btn = $('button.btn.wide', f); btn.disabled = true; let srv;
+      try { srv = await send('citas', item, f) } catch (x) { btn.disabled = false; if (/ocup/.test(x.message)) { delete st.srv[branch + '|' + st.date]; drawTimes() } return err.textContent = x.message }
+      btn.disabled = false;
+      /* Copia local para que el cliente vea su cita en Mi cuenta (con el folio del servidor si lo hay). */
+      const rec = add('citas', 'CITA', srv ? {...item, ...srv} : item);
       if (!rec) return;
       const msg = `Hola, quiero confirmar mi cita en Automotriz Lomelí.\nFolio: ${rec.folio}\nSucursal: ${branch}\nFecha: ${fmtDay(rec.date)} a las ${rec.time}\nForma de pago: ${pay}${rec.carName ? '\nAuto: ' + rec.carName : ''}\nNombre: ${rec.name}\nTeléfono: ${rec.phone}`;
       f.hidden = true; const done = $('.bookingDone', root); done.hidden = false;
-      done.innerHTML = `<span class="successMark">✓</span><p class="eyebrow">CITA REGISTRADA</p><h3>Folio ${esc(rec.folio)}</h3><dl class="reviewGrid"><div><dt>Sucursal</dt><dd>${esc(branch)}</dd></div><div><dt>Fecha</dt><dd>${esc(fmtDay(rec.date))}, ${esc(rec.time)}</dd></div><div><dt>Forma de pago</dt><dd>${esc(pay)}</dd></div><div><dt>Auto</dt><dd>${esc(rec.carName || 'Por elegir')}</dd></div></dl><div class="demoNotice compact">Tu cita quedó guardada en este navegador. Envíala por WhatsApp para que el equipo de Lomelí la confirme.</div><div class="actions"><a class="btn waBtn" target="_blank" rel="noopener" href="${esc(wa(msg))}">${waIcon} Enviar por WhatsApp</a><a class="textLink" href="cuenta.html#citas">Ver mis citas</a><button type="button" class="textLink again">Agendar otra</button></div>`;
+      done.innerHTML = `<span class="successMark">✓</span><p class="eyebrow">CITA REGISTRADA</p><h3>Folio ${esc(rec.folio)}</h3><dl class="reviewGrid"><div><dt>Sucursal</dt><dd>${esc(branch)}</dd></div><div><dt>Fecha</dt><dd>${esc(fmtDay(rec.date))}, ${esc(rec.time)}</dd></div><div><dt>Forma de pago</dt><dd>${esc(pay)}</dd></div><div><dt>Auto</dt><dd>${esc(rec.carName || 'Por elegir')}</dd></div></dl><div class="demoNotice compact">${srv ? 'Tu cita quedó registrada con Lomelí. Envíala por WhatsApp para que el equipo la confirme más rápido.' : 'Tu cita quedó guardada en este navegador. Envíala por WhatsApp para que el equipo de Lomelí la confirme.'}</div><div class="actions"><a class="btn waBtn" target="_blank" rel="noopener" href="${esc(wa(msg))}">${waIcon} Enviar por WhatsApp</a><a class="textLink" href="cuenta.html#citas">Ver mis citas</a><button type="button" class="textLink again">Agendar otra</button></div>`;
       $('.again', done).onclick = () => booking(root, opts);
       done.scrollIntoView({behavior: 'smooth', block: 'center'});
       opts.onDone?.(rec);
@@ -238,5 +309,5 @@ window.L = (() => {
   chrome();
   return {me, profileReady, logo, plan, priceBlock, specsLine, AUTO_PCT, AUTO_MAX, BANK_TERMS, verify, profile, saveProfile, newCode, PHONE_COS, D, $, $$, esc, money, num, wa, params, KEYS, get, put, LEGAL, cars, publicCars, find, saveCars, resetCars, name, fullName, photos, cover, okPhoto, quote, monthly,
     typePhoto, favs, isFav, toggleFav, syncFavs, account, session, setSession, list, add, update, remove, folio, toast, heart, waIcon, tags, card, cardsLegal, reviewsHTML, faqHTML, branchesHTML, kitHTML, typeSVG,
-    booking, fmtDay, addAlert, isDate};
+    booking, fmtDay, addAlert, isDate, api, apiUrl, src, ready, online: () => online, send, setCars, saveCar, deleteCar, restoreCars, loadAdminCars, uploadPhoto};
 })();

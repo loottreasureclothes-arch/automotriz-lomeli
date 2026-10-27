@@ -1,6 +1,7 @@
 /* Solicitud de crédito en línea: 7 pasos numerados y editables + envío con folio.
-   Todo se guarda en este navegador (borrador y solicitudes) y se ve en el panel administrativo.
-   Pendiente: guardarlo en un servidor y avisar al equipo por correo cuando llegue una solicitud. */
+   El borrador vive en este navegador; al enviar, la solicitud va al servidor (backend/, lomeli-api) que da el folio y la ve el panel.
+   El cliente conserva una copia local para verla en Mi cuenta. Sin servidor se guarda solo en el navegador, como antes.
+   Pendiente: avisar al equipo por correo cuando llegue una solicitud y subir los documentos. */
 window.LomeliPortal = (() => {
   const q = s => document.querySelector(s), qa = (s, r = document) => [...r.querySelectorAll(s)];
   const {esc, money, D} = L, KEY = 'lomeli-credito-v3';
@@ -84,7 +85,7 @@ window.LomeliPortal = (() => {
    <fieldset data-step="5" hidden><p>Antes de enviar, lee y acepta lo siguiente:</p><ol class="clauses">${CLAUSES.map((t, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(t).replace('Aviso de Privacidad', '<a href="privacidad.html" target="_blank">Aviso de Privacidad</a>')}</span></li>`).join('')}</ol><label class="checkLabel" data-field="decl.terms"><input type="checkbox" name="decl.terms"> <span>Leí y acepto las declaraciones anteriores y el <a href="privacidad.html" target="_blank">aviso de privacidad</a>.</span></label>${fe}<label class="checkLabel"><input type="checkbox" name="decl.encuestas"> <span>Opcional: acepto que Automotriz Lomelí me contacte por correo, SMS o WhatsApp con encuestas breves para mejorar el servicio.</span></label><div class="signBox" data-field="firma"><h4>Firma tu solicitud</h4><p class="subtle">Tu firma confirma las declaraciones. Procura que se parezca a la de tu identificación oficial.</p><p class="subtle">Llenar esta solicitud no consulta tu buró de crédito; el banco o la financiera lo consulta cuando evalúa tu solicitud.</p><div class="signPad"><canvas id="signCanvas" aria-label="Recuadro para dibujar tu firma con el dedo o el mouse"></canvas><span class="signHint" id="signHint">Dibuja tu firma aquí</span></div><div class="signTools"><span id="signState" class="tag">Pendiente</span><button type="button" id="signClear">Borrar firma</button></div>${fe}</div></fieldset>
    <fieldset data-step="6" hidden><div id="reviewBox"></div></fieldset>
    <p id="applicationMessage" role="status" aria-live="polite"></p>
-   <div class="applicationActions"><button type="button" id="saveDraft">Guardar y salir</button><div><button type="button" id="previousStep">Anterior</button><button type="submit" class="btn" id="nextStep">Siguiente</button></div></div>
+   <input class="hpField" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><div class="applicationActions"><button type="button" id="saveDraft">Guardar y salir</button><div><button type="button" id="previousStep">Anterior</button><button type="submit" class="btn" id="nextStep">Siguiente</button></div></div>
   </form></dialog>
   <dialog id="requestDetail" class="applicationDialog"><button class="close" data-portal-close="requestDetail" aria-label="Cerrar">×</button><div id="requestDetailContent"></div></dialog>
   <dialog id="requestSuccess" class="portalDialog"><button class="close" data-portal-close="requestSuccess" aria-label="Cerrar">×</button><span class="successMark">✓</span><p class="eyebrow">SOLICITUD ENVIADA</p><h2>Recibimos tu<br>solicitud.</h2><p id="successFolio"></p><p>Un asesor de Lomelí la revisa y te contacta por WhatsApp o por teléfono. Puedes ver su estado en tu cuenta.</p><a class="btn waBtn wide" id="successWa" target="_blank" rel="noopener">Avisar por WhatsApp</a><a href="cuenta.html#solicitud" class="btn ghost wide" style="margin-top:10px">Ver mis solicitudes</a></dialog>`);
@@ -250,7 +251,7 @@ window.LomeliPortal = (() => {
   q('#application').addEventListener('click', e => { const a = e.target.closest('a[href^="cuenta.html"]'); if (!a) return; collect(); save(); q('#application').close() });
   q('#previousStep').onclick = () => { collect(); save(); show(step - 1) };
   q('#saveDraft').onclick = () => { collect(); if (save()) { q('#application').close(); L.toast('Tu solicitud quedó guardada. Continúa cuando quieras desde Mi cuenta.'); document.dispatchEvent(new Event('lomeli:requests')) } };
-  form.onsubmit = e => {
+  form.onsubmit = async e => {
     e.preventDefault(); collect();
     if (step < 6) { if (stepError(step)) return; save(); return show(step + 1) }
     for (let i = 0; i < 6; i++) { if (check(i).length) { show(i); stepError(i); return } }
@@ -258,6 +259,10 @@ window.LomeliPortal = (() => {
     if (!rfcOk(draft.p.rfc) && !draft.homoAsked) { draft.homoAsked = true; save(); msg('Antes de enviar: escribe tu homoclave arriba y toca «Guardar mi RFC». Si no la tienes, vuelve a tocar «Enviar solicitud».'); q('#reviewBox .rfcBox')?.scrollIntoView({behavior: 'smooth', block: 'center'}); return }
     const now = new Date().toISOString(), s = L.session(), me = L.me();
     const r = {...structuredClone(draft), perfil: me.perfil || null, banca: me.banca || null, quote: quote(draft), folio: L.folio('SOL', requests), status: 'Recibida', history: [{status: 'Recibida', at: now}], createdAt: now, account: s?.email || draft.p.correo};
+    const btn = q('#nextStep') || form.querySelector('button[type=submit], button:not([type])'); if (btn) btn.disabled = true;
+    let srv; try { srv = await L.send('sol', r, form) } catch (x) { if (btn) btn.disabled = false; return msg(x.message) }
+    if (btn) btn.disabled = false;
+    if (srv) Object.assign(r, {id: srv.id, folio: srv.folio, status: srv.status, createdAt: srv.createdAt, history: [{status: srv.status, at: srv.createdAt}], token: srv.token});
     requests.unshift(r); draft = null;
     if (!save()) { requests.shift(); draft = r; return }
     q('#application').close();
@@ -293,12 +298,12 @@ window.LomeliPortal = (() => {
 
   /* Detalle para el cliente (cuenta) y para el panel */
   function detail(id, admin) {
-    const r = requests.find(x => x.id === id); if (!r) return;
+    const r = (admin ? window.LomeliAdmin?.solicitudes?.() || [] : requests).find(x => x.id === id); if (!r) return;
     const box = q('#requestDetailContent');
     box.innerHTML = `<p class="eyebrow">SOLICITUD ${esc(r.folio)} · ${esc(new Date(r.createdAt).toLocaleDateString('es-MX'))}</p><h2>${esc(fullName(r.p || {}))}</h2><p><span class="statusPill" data-s="${esc(r.status)}">${esc(r.status)}</span>${r.bank ? ` · Banco elegido: <b>${esc(r.bank)}</b>` : r.quote?.mode === 'bancario' ? ' · Banco: que Lomelí recomiende' : ''}${r.banca?.best ? ` · Perfilamiento: <b>${esc(r.banca.best)}</b> (${r.banca.bestScore})` : ''}</p>
       ${admin ? `<div class="adminStatus"><label>Cambiar estado<select id="requestState">${STATUS.map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label><a class="btn waBtn" target="_blank" rel="noopener" href="${esc('https://wa.me/52' + (r.p?.tel || '') + '?text=' + encodeURIComponent(`Hola ${r.p?.nombre || ''}, te escribimos de Automotriz Lomelí sobre tu solicitud ${r.folio}.`))}">${L.waIcon} WhatsApp al cliente</a></div><p class="subtle">Historial: ${(r.history || []).map(h => `${esc(h.status)} (${esc(new Date(h.at).toLocaleString('es-MX', {dateStyle: 'short', timeStyle: 'short'}))})`).join(' → ')}</p>` : ''}
       ${blocks(r, false)}<div class="actions"><button type="button" id="downloadRequest" class="btn ghost">Descargar resumen</button></div>`;
-    if (admin) q('#requestState').onchange = e => { const old = r.status; r.status = e.target.value; r.history = [...(r.history || []), {status: r.status, at: new Date().toISOString()}]; if (!save()) { r.status = old; e.target.value = old; return } L.toast('Estado actualizado: ' + r.status); detail(id, true); window.LomeliAdmin?.render?.(); document.dispatchEvent(new Event('lomeli:requests')) };
+    if (admin) q('#requestState').onchange = async e => { const upd = await window.LomeliAdmin.setSolStatus(id, e.target.value); if (!upd) { e.target.value = r.status; return } L.toast('Estado actualizado: ' + upd.status); detail(id, true); window.LomeliAdmin?.render?.() };
     q('#downloadRequest').onclick = () => {
       const v = r.quote || {}, p = r.p || {}, w = r.w || {}, h = r.h || {}, rf = r.r || {};
       const lines = [`AUTOMOTRIZ LOMELÍ — SOLICITUD ${r.folio}`, `Fecha: ${new Date(r.createdAt).toLocaleString('es-MX')}`, `Estado: ${r.status}`, '', '1. AUTO Y FINANCIAMIENTO', `Auto: ${v.carName}`, `Tipo: ${modeName(v.mode)}`, `Precio: ${money(v.price)}`, `Enganche: ${money(v.down)} (${v.percent}%)`, `Plazo: ${v.months} meses`, `Monto a financiar: ${money(v.principal)}`, `Mensualidad estimada: ${money(v.payment)}`, `Banco elegido: ${r.bank || 'Que Lomelí recomiende'}`, '', 'PERFIL Y PERFILAMIENTO', `Próxima operación: ${r.perfil?.op || ''}`, `Forma de pago: ${r.perfil?.pago || ''}`, `Atendido por asesor: ${r.perfil?.asesor || ''}`, `Ingresos: ${r.perfil?.ingresos || 'No lo indicó'}`, `Banco de nómina: ${r.banca?.nomina || ''}`, `Historial: ${r.banca?.historial || ''}`, `Atrasos 12 meses: ${r.banca?.atrasos || ''}`, `Enganche planeado: ${r.banca?.enganche || ''}`, `Sugerencia: ${r.banca?.best || ''} (${r.banca?.bestScore || ''}) / ${r.banca?.second || ''} (${r.banca?.secondScore || ''})`, '', '2. DATOS PERSONALES', `Nombre: ${fullName(p)}`, `Correo: ${p.correo}`, `Teléfono: ${p.tel} (${p.compania})`, `RFC: ${p.rfc || 'Pendiente'}`, `Nacimiento: ${p.nacimiento}`, `Estado civil: ${p.civil}`, `Género: ${p.genero}`, `Domicilio: ${p.calle}, ${p.colonia}, C.P. ${p.cp}, ${p.ciudad}, ${p.estado}`, '', '3. DATOS LABORALES', `Clasificación fiscal: ${w.fiscal}`, `Empresa: ${w.empresa}`, `Sector: ${w.sector}`, `Sitio web: ${w.web || '—'}`, `Puesto: ${w.puesto}`, `Antigüedad: ${w.antig}`, `Dirección: ${w.dir}`, `Teléfono: ${w.tel}`, `Jefe inmediato: ${w.jefe || 'No lo indicó'}`, `Ingreso mensual bruto: ${money(+w.ingreso || 0)}`, '', '4. HISTORIAL COMPLEMENTARIO', `Tiempo en domicilio: ${h.tiempo}`, `Vivienda: ${h.vivienda}`, `Dependientes: ${h.dependientes}`, `Estudios: ${h.estudios}`, '', '5. REFERENCIAS', ...[['lab', 'Laboral'], ['ami', 'Amistad'], ['fam', 'Familiar']].map(([k, t]) => `${t}: ${rf[k]?.nombre} · ${rf[k]?.tel} · ${rf[k]?.rel}`), '', '6. DECLARACIONES', ...CLAUSES.map((t, i) => `${i + 1}. ${t}`), `Aceptadas: ${r.decl?.terms ? 'Sí' : 'No'} · Firma dibujada: ${r.firma ? 'Sí' : 'No'} · Encuestas: ${r.decl?.encuestas ? 'Sí' : 'No'}`];

@@ -1,5 +1,6 @@
 /* Mi cuenta: registro con verificación por correo y SMS (simulados), acceso con código, solicitud de crédito, favoritos, citas, alertas y autos en venta. */
-(() => {
+/* Espera a que llegue el inventario del servidor (o a que se descarte) para que existan los autos nuevos. */
+L.ready.then(() => {
   const {$, $$, esc, money, num, D} = L, root = $('#accountRoot'), P = L.params();
   const TABS = [['solicitud', 'Mi solicitud'], ['favoritos', 'Favoritos'], ['citas', 'Citas'], ['alertas', 'Alertas'], ['ventas', 'Vender mi auto'], ['perfil', 'Perfil']];
   let code = null, pendingEmail = '';
@@ -90,7 +91,7 @@
     favoritos(s, d) { $('#pane').innerHTML = d.favCars.length ? `<div class="vgrid">${d.favCars.map(L.card).join('')}</div>${L.cardsLegal()}` : empty('Aún no guardas autos. Toca el corazón en cualquier auto para tenerlo aquí.', 'inventario.html', 'Ver inventario') },
     citas(s, d) {
       $('#pane').innerHTML = (d.citas.length ? d.citas.map(c => `<article class="listCard"><div><span class="tag">${esc(c.status)} · ${esc(c.folio)}</span><h3>${esc(L.fmtDay(c.date))}, ${esc(c.time)}</h3><p>Sucursal ${esc(c.branch)} · ${esc(c.pay)}${c.carName ? ' · ' + esc(c.carName) : ''}</p></div><div class="actions"><a class="btn waBtn" target="_blank" rel="noopener" href="${esc(L.wa(`Hola, quiero confirmar mi cita ${c.folio} del ${L.fmtDay(c.date)} a las ${c.time} en la Sucursal ${c.branch}.`))}">${L.waIcon} Confirmar</a>${c.status !== 'Cancelada' ? `<button type="button" data-cancel="${esc(c.id)}">Cancelar</button>` : ''}</div></article>`).join('') : empty('No tienes citas registradas en este navegador.', 'cita.html', 'Agendar cita')) + (d.citas.length ? '<a class="btn" href="cita.html" style="margin-top:10px">Agendar otra cita</a>' : '');
-      $('#pane').onclick = e => { const b = e.target.closest('[data-cancel]'); if (b && confirm('¿Cancelar esta cita?')) { L.update('citas', b.dataset.cancel, {status: 'Cancelada'}); dash() } };
+      $('#pane').onclick = e => { const b = e.target.closest('[data-cancel]'); if (b && confirm('¿Cancelar esta cita?')) { const c = L.list('citas').find(x => x.id === b.dataset.cancel); if (c?.token) L.api('api/citas/' + encodeURIComponent(c.id) + '/cancelar', {method: 'POST', body: {token: c.token}}); L.update('citas', b.dataset.cancel, {status: 'Cancelada'}); dash() } };
     },
     alertas(s, d) {
       const brands = [...new Set(L.publicCars().map(c => c.marca))].sort();
@@ -118,4 +119,4 @@
   document.addEventListener('lomeli:requests', () => { if (L.session()) dash(true) });
   document.addEventListener('click', e => { if (e.target.closest('[data-fav]') && tab() === 'favoritos') setTimeout(dash, 0) });
   L.session() ? (P.get('next') === 'solicitud' ? afterLogin() : dash()) : login();
-})();
+});

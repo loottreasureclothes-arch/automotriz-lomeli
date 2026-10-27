@@ -1,0 +1,12 @@
+# Archivos que el Worker NO sirve como parte del sitio (lomeli-api, backend/wrangler.toml)
+backend
+aaron
+audios
+catalogo
+.git
+.claude
+.gitignore
+.assetsignore
+.DS_Store
+*.md
+LEEME.txt

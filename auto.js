@@ -1,5 +1,6 @@
 /* Ficha del auto (auto.html?id=): galería, formas de pago, calculadora, ficha técnica básica, agenda, parecidos y navegación. */
-(() => {
+/* Espera a que llegue el inventario del servidor (o a que se descarte) para que existan los autos nuevos. */
+L.ready.then(() => {
   const {$, $$, esc, money, num, D} = L;
   const id = L.params().get('id');
   const c = L.find(id);
@@ -96,4 +97,4 @@
   /* Agenda */
   L.booking($('#bookingBox'), {carId: c.id, branch: c.sucursal || ''});
   L.syncFavs();
-})();
+});

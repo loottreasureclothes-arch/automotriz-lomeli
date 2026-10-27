@@ -1,5 +1,6 @@
 /* Crédito: formulario corto que registra al prospecto, crea y verifica su cuenta (correo + SMS) y abre la solicitud completa (portal.js). */
-(() => {
+/* Espera a que llegue el inventario del servidor (o a que se descarte) para que existan los autos nuevos. */
+L.ready.then(() => {
   const {$, $$, esc, money, D} = L, f = $('#leadForm'), err = $('.formError', f);
   const pre = L.params().get('id');
   f.elements.car.innerHTML = '<option value="">Todavía no elijo</option>' + L.publicCars().map(c => `<option value="${esc(c.id)}" ${c.id === pre ? 'selected' : ''}>${esc(L.fullName(c))} · ${money(c.price)}${L.plan(c).bank ? '' : ' · solo autofinanciamiento'}</option>`).join('');
@@ -10,7 +11,7 @@
   $('#legal').innerHTML = L.cardsLegal();
   $('#reviews').innerHTML = L.reviewsHTML(3);
   $('#faqList').innerHTML = L.faqHTML([...D.creditFaq, ...D.faq.slice(2, 3)]);
-  f.onsubmit = e => {
+  f.onsubmit = async e => {
     e.preventDefault(); err.textContent = '';
     const el = f.elements;
     if (!el.name.value.trim()) return err.textContent = 'Escribe tu nombre.';
@@ -18,7 +19,11 @@
     if (!/^\d{10}$/.test(el.phone.value)) return err.textContent = 'El teléfono debe tener 10 dígitos.';
     if (!el.ok.checked) return err.textContent = 'Confirma que eres mayor de edad y aceptas el aviso de privacidad.';
     const c = L.find(el.car.value);
-    const rec = L.add('leads', 'CRE', {name: el.name.value.trim(), email: el.email.value.trim().toLowerCase(), phone: el.phone.value, carId: c?.id || '', carName: c ? L.fullName(c) : '', status: 'Nuevo'});
+    const item = {name: el.name.value.trim(), email: el.email.value.trim().toLowerCase(), phone: el.phone.value, carId: c?.id || '', carName: c ? L.fullName(c) : '', status: 'Nuevo'};
+    const btn = $('button.btn', f); if (btn) btn.disabled = true; let srv;
+    try { srv = await L.send('leads', item, f) } catch (x) { if (btn) btn.disabled = false; return err.textContent = x.message }
+    if (btn) btn.disabled = false;
+    const rec = L.add('leads', 'CRE', srv ? {...item, ...srv} : item);
     if (!rec) return;
     const go = () => {
       const box = $('#leadDone'); f.hidden = true; box.hidden = false;
@@ -31,4 +36,4 @@
     const box = $('#leadDone'); f.hidden = true; box.hidden = false;
     L.verify(box, {name: rec.name, email: rec.email, phone: rec.phone, privacyAt: new Date().toISOString()}, go);
   };
-})();
+});

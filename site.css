@@ -617,3 +617,6 @@ label small{font-weight:400}
 @media(max-width:699px){.pageHero.photoHero{background:linear-gradient(180deg,rgba(11,14,19,.78),rgba(11,14,19,.9)),var(--hero) center/cover no-repeat,#0b0e13}}
 @media(prefers-reduced-motion:reduce){.typeGrid a.photo img{transition:none}}
 .pageHero.photoHero::before{display:none}
+
+/* Campo trampa para robots (anti-spam): invisible para las personas */
+.hpField{position:absolute!important;left:-10000px!important;width:1px;height:1px;opacity:0;pointer-events:none}

@@ -1,5 +1,6 @@
 /* Vender mi auto: junta los datos del auto (sin precio automático), guarda una copia para el panel y abre WhatsApp con el mensaje armado. */
-(() => {
+/* Espera a que llegue el inventario del servidor (o a que se descarte) para que existan los autos nuevos. */
+L.ready.then(() => {
   const {$, $$, esc, num, D} = L;
   const f = $('#sellForm'), err = $('.formError', f), MAKES = ['Audi', 'BMW', 'Chevrolet', 'Chrysler', 'Cupra', 'Dodge', 'Fiat', 'Ford', 'GMC', 'Honda', 'Hyundai', 'Jeep', 'Kia', 'Mazda', 'Mercedes-Benz', 'MG', 'Mitsubishi', 'Nissan', 'Peugeot', 'RAM', 'Renault', 'SEAT', 'Suzuki', 'Toyota', 'Volkswagen', 'Volvo', 'Otra'];
   const NOW = 2026; let step = 0, photos = [];
@@ -27,7 +28,7 @@
   };
   $('#sellPhotos').onclick = e => { const b = e.target.closest('[data-del]'); if (b) { photos.splice(+b.dataset.del, 1); drawPhotos() } };
 
-  f.onsubmit = e => {
+  f.onsubmit = async e => {
     e.preventDefault(); err.textContent = '';
     const el = f.elements;
     if (step === 0) {
@@ -42,16 +43,20 @@
     if (!/^\d{10}$/.test(el.phone.value)) return err.textContent = 'El teléfono debe tener 10 dígitos.';
     if (!el.ok.checked) return err.textContent = 'Acepta el aviso de privacidad para continuar.';
     const data = {marca: el.marca.value, modelo: el.modelo.value.trim(), version: el.version.value.trim(), year: +el.year.value, km: +el.km.value, estado: el.estado.value, name: el.name.value.trim(), phone: el.phone.value, photos: [...photos], paraId: para?.id || '', paraName: para ? L.fullName(para) : '', status: 'Nueva'};
-    let rec = L.add('pre', 'VTA', data);
-    if (!rec && photos.length) rec = L.add('pre', 'VTA', {...data, photos: [], photosNote: `${photos.length} foto(s) no cupieron en el navegador`});
+    /* Primero al servidor (con fotos); luego una copia local para Mi cuenta. */
+    const btn = $('#sellNext'); btn.disabled = true; let srv;
+    try { srv = await L.send('pre', data, f) } catch (x) { btn.disabled = false; return err.textContent = x.message }
+    btn.disabled = false;
+    let rec = L.add('pre', 'VTA', srv ? {...data, ...srv, photos: [...photos]} : data);
+    if (!rec && photos.length) rec = L.add('pre', 'VTA', {...data, ...(srv || {}), photos: [], photosNote: `${photos.length} foto(s) no cupieron en el navegador`});
     if (!rec) return;
     const msg = `Hola, quiero vender mi auto. Folio ${rec.folio}\nAuto: ${rec.marca} ${rec.modelo}${rec.version ? ' ' + rec.version : ''} ${rec.year}\nKilometraje: ${num(rec.km)} km\nEstado general: ${rec.estado}${rec.paraName ? '\nQuiero usarlo como enganche para: ' + rec.paraName : ''}\nNombre: ${rec.name}\nTeléfono: ${rec.phone}${photos.length ? `\nTengo ${photos.length} foto(s), se las mando por aquí.` : ''}\n¿Me pueden mandar una oferta?`;
     const link = L.wa(msg);
     window.open(link, '_blank', 'noopener');
     f.hidden = true; $$('#sellSteps li').forEach((l, i) => { l.classList.toggle('active', i === 2); l.classList.toggle('done', i < 2) });
     const box = $('#sellResult'); box.hidden = false;
-    box.innerHTML = `<span class="successMark">✓</span><p class="eyebrow">FOLIO ${esc(rec.folio)}</p><h2>Te mandamos la oferta por WhatsApp</h2><p>Abrimos WhatsApp con los datos de tu ${esc(rec.marca)} ${esc(rec.modelo)} ${rec.year}. Solo pulsa enviar en el chat${photos.length ? ' y adjunta tus fotos' : ''}. Un asesor de Lomelí te responde con la oferta.</p><div class="ctaStack"><a class="btn waBtn" target="_blank" rel="noopener" href="${esc(link)}">${L.waIcon} Abrir WhatsApp otra vez</a>${para ? `<a class="btn ghost" href="auto.html?id=${encodeURIComponent(para.id)}">Volver al ${esc(L.name(para))}</a>` : '<a class="btn ghost" href="inventario.html">Ver autos para cambiar</a>'}</div><p class="subtle" style="margin-top:14px">Guardamos una copia de tus datos en este navegador.</p>`;
+    box.innerHTML = `<span class="successMark">✓</span><p class="eyebrow">FOLIO ${esc(rec.folio)}</p><h2>Te mandamos la oferta por WhatsApp</h2><p>Abrimos WhatsApp con los datos de tu ${esc(rec.marca)} ${esc(rec.modelo)} ${rec.year}. Solo pulsa enviar en el chat${photos.length ? ' y adjunta tus fotos' : ''}. Un asesor de Lomelí te responde con la oferta.</p><div class="ctaStack"><a class="btn waBtn" target="_blank" rel="noopener" href="${esc(link)}">${L.waIcon} Abrir WhatsApp otra vez</a>${para ? `<a class="btn ghost" href="auto.html?id=${encodeURIComponent(para.id)}">Volver al ${esc(L.name(para))}</a>` : '<a class="btn ghost" href="inventario.html">Ver autos para cambiar</a>'}</div><p class="subtle" style="margin-top:14px">${srv ? 'Lomelí ya recibió tus datos; también guardamos una copia en este navegador.' : 'Guardamos una copia de tus datos en este navegador.'}</p>`;
     box.scrollIntoView({behavior: 'smooth', block: 'center'});
   };
   go(0);
-})();
+});

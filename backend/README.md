@@ -1,31 +1,57 @@
-# Automotriz Lomelí — lo que falta para el sistema real
+# Automotriz Lomelí — servidor (lomeli-api)
 
-El sitio publicado es estático. No recibe información en un servidor, no autentica clientes y no envía correos. Todo lo que capturan los visitantes (favoritos, alertas, citas, preofertas, prospectos y solicitudes de crédito) se guarda solo en su navegador con `localStorage`. Los archivos de la solicitud nunca se leen ni se suben; solo se conserva el nombre. El cotizador usa una tasa ilustrativa del 15% anual sin seguros ni comisiones.
+Un solo programa (Worker de Cloudflare) sirve **el sitio y el servidor** en la misma dirección.
+Hoy corre **solo en tu computadora**. No está publicado.
 
-## Qué está implementado (en el navegador)
-| Función | Archivo | Clave local |
-|---|---|---|
-| Inventario de ejemplo (24 autos) y edición desde el panel con fotos | `data.js`, `admin.js` | `lomeli-inventory-v2` |
-| Favoritos | `common.js` | `lomeli-favorites-v1` |
-| Sesión de cliente (código mostrado en pantalla) | `cuenta.js` | `lomeli-account-v1` |
-| Citas con folio `CITA-0001` | `common.js` (agenda) | `lomeli-citas-v1` |
-| Preofertas de venta `VTA-0001` | `vender.js` | `lomeli-preofertas-v1` |
-| Prospectos de crédito `CRE-0001` | `credito.js` | `lomeli-leads-v1` |
-| Alertas de precio y búsquedas guardadas | `common.js`, `cuenta.js` | `lomeli-alerts-v1` |
-| Solicitud de crédito en 4 pasos `SOL-0001` | `portal.js` | `lomeli-credit-demo-v1` |
-| Preferencia de cookies | `common.js` | `lomeli-cookies-v1` |
-| Acceso administrativo (usuario visible en LEEME) | `admin.js` | `sessionStorage` |
+- **D1** (base de datos): usuarios del panel, inventario, citas, venta de autos, prospectos y solicitudes de crédito.
+- **R2** (fotos): fotos de los autos (`/fotos/...`) y fotos que mandan los clientes en "Vender mi auto" (solo se ven con sesión del panel).
 
-## Para habilitar el sistema real
-1. Crear cuentas de infraestructura a nombre de Lomelí: dominio, correo remitente y proyecto de Supabase (u otro backend).
-2. **Inventario:** crear las tablas `vehicles` y `vehicle_photos` (ver `schema.sql`), un bucket público de fotos y que `data.js` se sustituya por una lectura de la API. El panel debe escribir en el servidor, no en el navegador. Opcional: importar desde Mercado Libre.
-3. **Autenticación:** Supabase Auth con código por correo (OTP), Google OAuth y Facebook Login, con direcciones de retorno del dominio final. Hoy esos botones dicen "Pendiente de conexión".
-4. **Citas, preofertas y prospectos:** tablas `appointments`, `trade_in_offers` y `credit_leads`; insertar desde un endpoint del servidor con validación y límite de envíos (anti-spam / captcha). Avisar al equipo por correo o WhatsApp Business API.
-5. **Favoritos y alertas:** tablas `favorites` y `alerts` ligadas al usuario; tarea programada que compare precios y nuevos ingresos y envíe el aviso.
-6. **Solicitud de crédito:** revisar y adaptar `credit_applications` y `application_documents`; almacenamiento privado con URLs firmadas temporales, límites de tamaño/tipo, antivirus y política de conservación.
-7. **Preoferta:** reemplazar la estimación ilustrativa de `vender.js` por la tabla o servicio de valuación que use Lomelí.
-8. **Datos de negocio pendientes:** financieras con las que trabaja, tasa/CAT reales, garantías y su cobertura, valores del kit, horarios, dirección de la Sucursal Norte, requisitos para comprar autos, reseñas reales de Google, aviso de privacidad (razón social, domicilio, correo ARCO).
-9. **Seguridad del panel:** sustituir TODA la autenticación administrativa de ejemplo; roles por usuario; nunca usar las credenciales visibles en producción ni exponer `service_role` o secretos OAuth en JS estático.
-10. Pruebas de extremo a extremo: accesos, archivos, recuperación de cuentas, envíos, respaldos y vista móvil.
+## Cómo arrancarlo (local)
 
-La aprobación bancaria, firma electrónica, WhatsApp Business API e IA requieren integración y configuración independientes. No están activadas.
+La primera vez (instala y carga los 24 autos, sus fotos y el usuario del panel):
+
+```
+cd backend && npm install && npm run seed
+```
+
+Después, cada vez:
+
+```
+cd backend && npm run dev
+```
+
+Abre **http://127.0.0.1:8788**. (También: en Claude, `preview_start` con el nombre `lomeli-local`.)
+
+- Usuario y contraseña del panel: están en **`backend/.dev.vars`** (`ADMIN_USER` / `ADMIN_PASSWORD`). Ese archivo no se sube a git. Si lo borras, `npm run seed` crea otra contraseña.
+- Los datos locales viven en `backend/.wrangler/state`. Para empezar de cero: borra esa carpeta y corre `npm run seed`.
+- `npm run seed:reset` vuelve a cargar el inventario de `data.js` (borra los cambios del panel).
+- El puerto es 8788 porque el 8787 lo usa PYCC-Chat.
+
+## Qué ya funciona
+| Parte | Cómo |
+|---|---|
+| Acceso al panel | Solo usuario + contraseña, revisados en el servidor (PBKDF2). Sesión con cookie HttpOnly de 12 h, "Cerrar sesión", y 5 intentos fallidos = espera de 15 min. Ya no hay contraseña ni usuarios dentro de `admin.js`. |
+| Inventario | `GET /api/vehicles` (público). El panel agrega, edita, separa, oculta, marca vendido y elimina en el servidor; hasta 8 fotos (se reducen antes de subir) que se guardan en R2. "Restaurar catálogo" vuelve a los 24 autos de `data.js`. |
+| Citas `CITA-0001` | Se guardan en el servidor; las horas ocupadas por cualquier cliente se bloquean; el cliente puede cancelar la suya desde Mi cuenta. |
+| Venta de autos `VTA-0001` | Datos + hasta 6 fotos (fotos privadas, solo el panel). |
+| Prospectos `CRE-0001` y solicitudes `SOL-0001` | Se guardan en el servidor; el panel cambia estado (la solicitud guarda historial) y elimina. |
+| Anti-spam | Campo trampa invisible + máximo 5 envíos por tipo cada 10 min por IP. |
+| Folios | Los da el servidor (consecutivos). |
+
+El cliente guarda una copia en su navegador para ver sus citas, solicitudes y ventas en Mi cuenta.
+
+**Sin servidor** (doble clic en el archivo o GitHub Pages) el sitio sigue igual que antes: todo en el navegador. Solo el panel no abre (dice que necesita el servidor).
+La dirección del servidor se cambia en un solo lugar: `API_BASE` al inicio de `common.js` (vacío = mismo sitio).
+
+## Sigue igual (fuera de este cambio)
+Cuentas de cliente con código (simulado), Google/Facebook, favoritos y alertas: siguen solo en el navegador. Los documentos de la solicitud de crédito no se suben (solo se guardan los datos del formulario).
+
+## Qué falta para publicarlo
+1. Cuenta de Cloudflare a nombre de Lomelí y dominio.
+2. Crear la base y el bucket reales: `npx wrangler d1 create lomeli` (poner su `database_id` en `wrangler.toml`) y `npx wrangler r2 bucket create lomeli-fotos`.
+3. Subir la base: `npx wrangler d1 migrations apply lomeli --remote`, cargar autos, fotos y usuario con contraseña nueva y fuerte (el script `seed.mjs` hoy es solo local; hay que pasarle `--remote`).
+4. `npx wrangler deploy` y apuntar el dominio al Worker. Si el sitio se queda en GitHub Pages, poner la dirección del Worker en `API_BASE` y el dominio del sitio en `ALLOWED_ORIGIN`.
+5. Aviso al equipo cuando llega una cita/solicitud (correo o WhatsApp), respaldo de la base y limpieza de fotos huérfanas (fotos subidas en una edición que se canceló).
+6. Correo y SMS reales para las cuentas de cliente, y subida segura de documentos del crédito.
+
+`schema.sql` es el borrador viejo para Supabase; la base que se usa es `migrations/0001_init.sql`.

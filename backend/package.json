@@ -1,0 +1,14 @@
+{
+  "name": "lomeli-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "seed": "node scripts/seed.mjs",
+    "seed:reset": "node scripts/seed.mjs --reset",
+    "start": "node scripts/seed.mjs && wrangler dev --local"
+  },
+  "devDependencies": {
+    "wrangler": "^4.152.0"
+  }
+}

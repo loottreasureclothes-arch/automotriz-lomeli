@@ -1,0 +1,30 @@
+# lomeli-api · se corre LOCAL con `npm run dev` (D1 y R2 simulados en backend/.wrangler/state).
+# Para publicar hay que crear la base D1 y el bucket R2 reales y poner aquí su database_id (ver README).
+name = "lomeli-api"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# El mismo Worker sirve el sitio (carpeta raíz del repo). Lo que no se publica está en ../.assetsignore
+[assets]
+directory = "../"
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = ["/api/*", "/fotos/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lomeli"
+database_id = "00000000-0000-0000-0000-000000000000" # solo local; cambiar al crear la base real
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FOTOS"
+bucket_name = "lomeli-fotos"
+
+[dev]
+ip = "127.0.0.1"
+port = 8788
+
+[vars]
+# Si el sitio vive en otro dominio que la API, poner aquí ese origen (ej. https://lomeli.mx). Vacío = mismo dominio.
+ALLOWED_ORIGIN = ""
