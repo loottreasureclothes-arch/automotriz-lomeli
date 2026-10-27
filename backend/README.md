@@ -3,7 +3,7 @@
 Un solo programa (Worker de Cloudflare) sirve **el sitio y el servidor** en la misma dirección.
 Hoy corre **solo en tu computadora**. No está publicado.
 
-- **D1** (base de datos): usuarios del panel, inventario, citas, venta de autos, prospectos y solicitudes de crédito.
+- **D1** (base de datos): usuarios del panel (administrador / empleado), inventario, citas, venta de autos, prospectos y solicitudes de crédito.
 - **R2** (fotos): fotos de los autos (`/fotos/...`) y fotos que mandan los clientes en "Vender mi auto" (solo se ven con sesión del panel).
 
 ## Cómo arrancarlo (local)
@@ -22,8 +22,8 @@ cd backend && npm run dev
 
 Abre **http://127.0.0.1:8788**. (También: en Claude, `preview_start` con el nombre `lomeli-local`.)
 
-- **Panel administrativo: http://127.0.0.1:8788/panel** (también la liga "Acceso administrativo" del pie de página). Tiene Inicio (contadores), Autos, Citas, Venta de autos, Prospectos y Solicitudes de crédito. Archivos en `panel/` (HTML, CSS y JS sin compilar). Ya no hay ventana de administración dentro del sitio (se quitó `admin.js`).
-- Usuario y contraseña del panel: están en **`backend/.dev.vars`** (`ADMIN_USER` / `ADMIN_PASSWORD`). Ese archivo no se sube a git. Si lo borras, `npm run seed` crea otra contraseña.
+- **Panel administrativo: http://127.0.0.1:8788/panel** (también la liga "Acceso administrativo" del pie de página). Tiene Inicio (contadores), Autos, Citas, Venta de autos, Prospectos, Solicitudes de crédito y (solo administradores) Usuarios. Archivos en `panel/` (HTML, CSS y JS sin compilar). Ya no hay ventana de administración dentro del sitio (se quitó `admin.js`).
+- Usuario principal del panel (administrador): está en **`backend/.dev.vars`** (`ADMIN_USER` / `ADMIN_PASSWORD`). `npm run seed` lo deja siempre como administrador activo. Ese archivo no se sube a git. Si lo borras, `npm run seed` crea otra contraseña.
 - Los datos locales viven en `backend/.wrangler/state`. Para empezar de cero: borra esa carpeta y corre `npm run seed`.
 - `npm run seed:reset` vuelve a cargar el inventario de `data.js` (borra los cambios del panel).
 - El puerto es 8788 porque el 8787 lo usa PYCC-Chat.
@@ -32,6 +32,7 @@ Abre **http://127.0.0.1:8788**. (También: en Claude, `preview_start` con el nom
 | Parte | Cómo |
 |---|---|
 | Acceso al panel (`/panel`) | Solo usuario + contraseña, revisados en el servidor (PBKDF2). Sesión con cookie HttpOnly de 12 h, "Cerrar sesión", y 5 intentos fallidos = espera de 15 min. Ya no hay contraseña ni usuarios dentro de `admin.js`. |
+| Usuarios (admin aprueba) | En la pantalla de entrar, **«¿No tienes cuenta? Pide acceso»** (nombre, usuario, contraseña de 8+ y teléfono opcional) crea el usuario **pendiente**; no entra hasta que un administrador lo acepta. Pendientes y bloqueados ven un aviso claro al intentar entrar. Tipos: **administrador** y **empleado** (el empleado usa todo el panel menos Usuarios). En **Administración → Usuarios** (con globito de solicitudes, también en «Para atender hoy»): pestañas Pendientes / Activos / Bloqueados; Aceptar, Rechazar, Bloquear/Activar, Hacer admin/Quitar admin, Contraseña, Eliminar y «Agregar usuario» (entra de inmediato). Nadie se puede bloquear, eliminar ni quitar lo de admin a sí mismo, y siempre queda un administrador activo. Bloquear o eliminar cierra sus sesiones al momento. API: `POST /api/admin/pedir-acceso` (pública, trampa + 5 cada 10 min por IP) y `/api/admin/usuarios` (solo administradores, 403 para empleados). Migración `0002_usuarios.sql`. |
 | Inventario | `GET /api/vehicles` (público). El panel agrega, edita, separa, oculta, marca vendido y elimina en el servidor; hasta 8 fotos (se reducen antes de subir) que se guardan en R2. Para volver a los 24 autos de `data.js`: `npm run seed:reset`. |
 | Citas `CITA-0001` | Se guardan en el servidor; las horas ocupadas por cualquier cliente se bloquean; el cliente puede cancelar la suya desde Mi cuenta. |
 | Venta de autos `VTA-0001` | Datos + hasta 6 fotos (fotos privadas, solo el panel). |
@@ -55,4 +56,4 @@ Cuentas de cliente con código (simulado), Google/Facebook, favoritos y alertas:
 5. Aviso al equipo cuando llega una cita/solicitud (correo o WhatsApp), respaldo de la base y limpieza de fotos huérfanas (fotos subidas en una edición que se canceló).
 6. Correo y SMS reales para las cuentas de cliente, y subida segura de documentos del crédito.
 
-`schema.sql` es el borrador viejo para Supabase; la base que se usa es `migrations/0001_init.sql`.
+`schema.sql` es el borrador viejo para Supabase; la base que se usa es `migrations/` (`0001_init.sql` y `0002_usuarios.sql`).

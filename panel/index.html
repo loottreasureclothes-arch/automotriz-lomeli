@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&display=swap">
-<link rel="stylesheet" href="panel.css?v=3">
+<link rel="stylesheet" href="panel.css?v=4">
 </head>
 <body>
 <!-- Entrada (igual que «entrar» de PCC System): logo grande arriba, marca y solo usuario + contraseña (lo revisa el servidor) -->
@@ -27,7 +27,28 @@
       <label class="campoEntrar"><span class="sr">Usuario</span><span data-ico="usuario"></span><input name="usuario" placeholder="Usuario" autocomplete="username" required autocapitalize="none" spellcheck="false"></label>
       <label class="campoEntrar"><span class="sr">Contraseña</span><span data-ico="candado"></span><input name="password" type="password" placeholder="Contraseña" autocomplete="current-password" required><button type="button" id="verClave" class="verClave" aria-label="Mostrar contraseña">Ver</button></label>
       <button class="btnEntrar" type="submit">Entrar</button>
+      <p class="entrarOtro">¿No tienes cuenta? <button type="button" data-pedir>Pide acceso</button></p>
     </form>
+    <!-- Pide acceso: crea el usuario como «pendiente»; el administrador lo acepta en Usuarios -->
+    <form id="pedirForm" autocomplete="off" novalidate hidden>
+      <p class="entrarPide">Pide acceso al panel</p>
+      <p class="entrarNota">Llena tus datos. Podrás entrar cuando el administrador te acepte.</p>
+      <p id="pedirError" class="entrarError" role="alert" hidden></p>
+      <label class="campoEntrar"><span class="sr">Nombre</span><span data-ico="usuario"></span><input name="nombre" placeholder="Tu nombre" autocomplete="name" maxlength="80" required></label>
+      <label class="campoEntrar"><span class="sr">Usuario</span><span data-ico="arroba"></span><input name="usuario" placeholder="Usuario (para entrar)" autocomplete="username" maxlength="30" required autocapitalize="none" spellcheck="false"></label>
+      <label class="campoEntrar"><span class="sr">Contraseña</span><span data-ico="candado"></span><input name="password" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="new-password" minlength="8" required></label>
+      <label class="campoEntrar"><span class="sr">Repite la contraseña</span><span data-ico="candado"></span><input name="password2" type="password" placeholder="Repite la contraseña" autocomplete="new-password" required></label>
+      <label class="campoEntrar"><span class="sr">Teléfono (opcional)</span><span data-ico="tel"></span><input name="telefono" type="tel" inputmode="numeric" placeholder="Teléfono (opcional)" autocomplete="tel-national" maxlength="10"></label>
+      <label class="trampa" aria-hidden="true">No llenar<input name="website" tabindex="-1" autocomplete="off"></label>
+      <button class="btnEntrar" type="submit">Pedir acceso</button>
+      <p class="entrarOtro">¿Ya tienes cuenta? <button type="button" data-entrar>Entra aquí</button></p>
+    </form>
+    <div id="pedirListo" class="pedirListo" role="status" hidden>
+      <span class="chip chip44"><span data-ico="listo"></span></span>
+      <b>Listo. El administrador tiene que aceptarte.</b>
+      <p>Cuando te acepte, entra con tu usuario y contraseña.</p>
+      <button class="btnEntrar" type="button" data-entrar>Volver a entrar</button>
+    </div>
     <a class="volverSitio" href="../index.html"><span data-ico="atras"></span>Volver al sitio</a>
   </div>
 </main>
@@ -42,7 +63,7 @@
       </a>
       <nav id="nav" class="nav"></nav>
       <div class="lateralPie">
-        <div class="quien"><span class="avatar" id="avatar"></span><span class="quienTxt"><b id="quien"></b><small>Administrador</small></span><button type="button" class="salir" data-salir><span data-ico="salir"></span>Salir</button></div>
+        <div class="quien"><span class="avatar" id="avatar"></span><span class="quienTxt"><b id="quien"></b><small id="quienRol"></small></span><button type="button" class="salir" data-salir><span data-ico="salir"></span>Salir</button></div>
         <div class="cajaDatos">Datos del servidor local (citas, solicitudes y autos).<a href="../index.html" target="_blank" rel="noopener"><span data-ico="web"></span>Ver el sitio</a></div>
       </div>
     </div>
@@ -65,6 +86,6 @@
   <nav id="barraCel" class="barraCel" aria-label="Menú del celular"></nav>
 </div>
 <div id="aviso" class="aviso" role="status" aria-live="polite" hidden></div>
-<script src="panel.js?v=3"></script>
+<script src="panel.js?v=4"></script>
 </body>
 </html>

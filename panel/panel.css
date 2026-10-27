@@ -95,6 +95,19 @@ h1,h2,h3,p{margin:0}
 .verClave{position:absolute;right:8px;top:50%;transform:translateY(-50%);height:44px;padding:0 12px;font-size:16px;font-weight:600;color:var(--muted)}
 .btnEntrar{margin-top:4px;height:54px;width:100%;border-radius:16px;background:var(--zona);font-size:18px;font-weight:600;color:#fff;box-shadow:var(--sombra-sm);transition:all .15s}
 .btnEntrar:hover{background:var(--zona-hover)}.btnEntrar:active{transform:scale(.99)}.btnEntrar:disabled{opacity:.6}
+/* Pide acceso (misma caja que entrar) */
+.entrarOtro{margin-top:14px;text-align:center;font-size:15px;color:var(--muted)}
+.entrarOtro button{min-height:44px;padding:0 4px;font-weight:600;color:var(--zona-tinta)}
+.entrarOtro button:hover{text-decoration:underline}
+#pedirForm{margin-top:20px;text-align:left}
+.entrarNota{margin:-8px 0 16px;text-align:center;font-size:14px;color:var(--muted)}
+.trampa{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.pedirListo{margin-top:24px;display:flex;flex-direction:column;align-items:center;gap:8px;border-radius:16px;border:1px solid var(--line);background:var(--card);padding:24px 20px;box-shadow:var(--sombra)}
+.pedirListo .chip{border-radius:16px;background:var(--bien-suave);color:var(--bien)}
+.pedirListo .chip .ico{width:22px;height:22px}
+.pedirListo b{font-size:18px;font-weight:600;line-height:1.35}
+.pedirListo p{font-size:15px;color:var(--muted)}
+.pedirListo .btnEntrar{margin-top:8px}
 .volverSitio{display:inline-flex;min-height:44px;align-items:center;gap:6px;margin-top:14px;font-size:14px;font-weight:600;color:var(--muted)}
 .volverSitio:hover{color:var(--foreground)}
 
@@ -459,6 +472,32 @@ a.chico:hover{border-color:color-mix(in srgb,var(--zona) 40%,var(--line))}
 .historial{list-style:none;margin:8px 0 0;padding:0}
 .historial li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .firma{max-width:340px;border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:12px}
+
+/* ---------- Usuarios (usuarios/page.tsx de PCC) ---------- */
+.usrRejilla{display:grid;grid-template-columns:1fr;gap:20px;align-items:start}
+@container (min-width:52rem){.usrRejilla{grid-template-columns:minmax(0,1fr) 320px}}
+.usrLista{padding:0;overflow:hidden}
+.usrLista>.seccionCab{padding:20px 20px 4px;margin-bottom:12px}
+.usrLista ul{list-style:none;margin:0;padding:0}
+.usr{border-top:1px solid var(--line);padding:12px 20px}
+.usrFila{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.usrAvatar{display:grid;width:40px;height:40px;flex-shrink:0;place-items:center;border-radius:999px;background:var(--zona-suave);font-size:14px;font-weight:700;color:var(--zona-tinta)}
+.usr.apagado .usrAvatar{background:var(--soft);color:var(--faint)}
+.usrTxt{min-width:0;flex:1 1 12rem;line-height:1.35}
+.usrTxt>b{display:block;font-weight:600;font-size:17px;overflow-wrap:anywhere}
+.usrTxt>b small{font-size:14px;font-weight:500;color:var(--muted)}
+.usrDatos{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:2px;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.usrAcc{display:flex;flex-wrap:wrap;gap:8px}
+.usrAcc .btn:disabled{opacity:.4;cursor:not-allowed}
+.usrClave{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0 52px}
+.usrClave .campo{flex:1 1 200px}
+.usrClave .campo input{margin:0;font-weight:400;min-height:40px;padding:6px 12px;font-size:16px}
+.usrVacio{padding:0 20px 20px}
+.usrLado{display:flex;flex-direction:column;gap:20px}
+.usrCampos{display:grid;gap:12px}
+.usrCampos .campo input,.usrCampos .campo select{margin-top:0;font-weight:400;color:var(--foreground)}
+.usrAgregar{width:100%;margin-top:12px}
+@media (max-width:767px){.usr{padding:12px 16px}.usrLista>.seccionCab{padding:16px 16px 4px}.usrVacio{padding:0 16px 16px}.usrClave{margin-left:0}.usrAcc{width:100%}}
 
 /* Aviso flotante */
 .aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;border-radius:12px;background:var(--negro);color:#fff;padding:12px 18px;font-size:16px;font-weight:600;box-shadow:0 10px 30px rgba(16,20,27,.25);max-width:calc(100vw - 32px)}

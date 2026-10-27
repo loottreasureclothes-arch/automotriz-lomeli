@@ -1,6 +1,6 @@
 /* lomeli-api · Worker de Cloudflare para Automotriz Lomelí.
    - Sirve el sitio estático (carpeta raíz del repo, ver .assetsignore) y la API en el mismo dominio.
-   - D1 (SQLite): usuarios del panel, sesiones, inventario, citas, venta de autos, prospectos y solicitudes.
+   - D1 (SQLite): usuarios del panel (admin / empleado, con aprobación), sesiones, inventario, citas, venta de autos, prospectos y solicitudes.
    - R2: fotos de autos (públicas en /fotos/...) y fotos de "Vender mi auto" (solo panel). */
 
 const SESSION_HOURS = 12;
@@ -73,11 +73,13 @@ function sessionCookie(req, token, maxAge) {
   const secure = new URL(req.url).protocol === 'https:' ? '; Secure' : '';
   return `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`;
 }
+/* Solo cuentan las sesiones de usuarios activos (pendientes y bloqueados no entran). */
 async function currentUser(req, env) {
   const token = cookieValue(req); if (!token) return null;
-  return env.DB.prepare('SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?').bind(await sha256(token), now()).first();
+  return env.DB.prepare("SELECT u.id, u.username, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'activo'").bind(await sha256(token), now()).first();
 }
-async function requireAdmin(req, env) {
+const userOut = u => ({user: u.username, name: u.name || u.username, role: u.role});
+async function requireUser(req, env) {
   const user = await currentUser(req, env);
   if (!user) throw new HttpError(401, 'Tu sesión terminó. Vuelve a entrar.');
   /* Protección contra peticiones desde otros sitios: además de SameSite=Strict, el origen debe ser el mismo. */
@@ -92,19 +94,118 @@ async function login(req, env) {
   const ip = ipOf(req);
   if (await tooMany(env, ip, 'login-fail', 5, 15 * 60_000)) throw new HttpError(429, 'Demasiados intentos. Espera 15 minutos e intenta de nuevo.');
   const b = await body(req, 2000), username = s(b.usuario, 60).toLowerCase(), password = String(b.password || '').slice(0, 200);
-  const user = username && password ? await env.DB.prepare('SELECT id, username, pass_hash FROM users WHERE username = ?').bind(username).first() : null;
+  const user = username && password ? await env.DB.prepare('SELECT id, username, name, role, status, pass_hash FROM users WHERE username = ?').bind(username).first() : null;
   if (!user || !(await checkPassword(password, user.pass_hash))) { await hit(env, ip, 'login-fail'); throw new HttpError(401, 'Usuario o contraseña incorrectos.') }
+  /* El estado solo se dice cuando la contraseña es correcta (así no se puede averiguar quién pidió acceso). */
+  if (user.status === 'pendiente') throw new HttpError(403, 'Tu cuenta está esperando que el administrador la acepte.');
+  if (user.status !== 'activo') throw new HttpError(403, 'Tu cuenta está bloqueada. Habla con el administrador.');
   const token = randomToken();
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now()),
     env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), user.id, now() + SESSION_HOURS * 3600_000)
   ]);
-  return json({ok: true, user: user.username}, 200, {'set-cookie': sessionCookie(req, token, SESSION_HOURS * 3600)});
+  return json({ok: true, ...userOut(user)}, 200, {'set-cookie': sessionCookie(req, token, SESSION_HOURS * 3600)});
 }
 async function logout(req, env) {
   const token = cookieValue(req);
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
   return json({ok: true}, 200, {'set-cookie': sessionCookie(req, '', 0)});
+}
+
+/* ---------- usuarios del panel (admin aprueba a los empleados) ---------- */
+const ROLES = ['admin', 'empleado'];
+function cleanNewUser(b) {
+  const name = s(b.nombre, 80), username = s(b.usuario, 30).toLowerCase(), password = String(b.password ?? ''), tel = s(b.telefono, 20).replace(/\D/g, '');
+  if (name.length < 2) bad('Escribe tu nombre.');
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) bad('El usuario debe tener de 3 a 30 letras o números, sin espacios ni acentos (puedes usar . _ -).');
+  checkNewPassword(password);
+  if (tel && !/^\d{10}$/.test(tel)) bad('El teléfono debe tener 10 dígitos.');
+  return {name, username, password, phone: tel};
+}
+function checkNewPassword(p) {
+  if (typeof p !== 'string' || p.length < 8) bad('La contraseña debe tener al menos 8 caracteres.');
+  if (p.length > 200) bad('La contraseña es demasiado larga.');
+}
+async function insertUser(env, u, role, status) {
+  try {
+    const r = await env.DB.prepare('INSERT INTO users (username, pass_hash, name, phone, role, status) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').bind(u.username, await hashPassword(u.password), u.name, u.phone, role, status).first();
+    return r.id;
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e?.message || e))) throw new HttpError(409, 'Ese usuario ya existe. Elige otro.');
+    throw e;
+  }
+}
+/* Público: "Pide acceso". Queda pendiente hasta que un administrador lo acepte. */
+async function requestAccess(req, env) {
+  const ip = ipOf(req), b = await body(req, 4000);
+  if (b.website) return json({ok: true}, 201); // trampa para robots
+  if (await tooMany(env, ip, 'registro', 5, 10 * 60_000)) throw new HttpError(429, 'Recibimos varias solicitudes seguidas desde tu conexión. Espera unos minutos.');
+  const u = cleanNewUser(b);
+  await hit(env, ip, 'registro');
+  await insertUser(env, u, 'empleado', 'pendiente');
+  return json({ok: true}, 201);
+}
+const USER_COLS = "u.id, u.username, u.name, u.phone, u.role, u.status, u.created_at, (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions";
+async function listUsers(env) {
+  const {results} = await env.DB.prepare(`SELECT ${USER_COLS} FROM users u ORDER BY CASE u.status WHEN 'pendiente' THEN 0 WHEN 'activo' THEN 1 ELSE 2 END, CASE u.role WHEN 'admin' THEN 0 ELSE 1 END, u.created_at DESC, u.id DESC`).bind(now()).all();
+  return json({users: results});
+}
+const getUser = (env, id) => env.DB.prepare(`SELECT ${USER_COLS} FROM users u WHERE u.id = ?`).bind(now(), id).first();
+const killSessions = (env, id, keepHash = '') => env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(id, keepHash).run();
+async function activeAdmins(env) { return (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'activo'").first()).n }
+/* Nadie se puede quitar a sí mismo ni dejar el panel sin administrador activo. */
+const GUARD = {
+  bloquear: ['No puedes bloquear tu propia cuenta.', 'No puedes bloquear al último administrador activo.'],
+  eliminar: ['No puedes eliminar tu propia cuenta.', 'No puedes eliminar al último administrador activo.'],
+  'quitar-admin': ['No puedes quitarte a ti mismo lo de administrador.', 'Tiene que quedar al menos un administrador activo.']
+};
+async function guardSelfAndLastAdmin(env, me, target, what) {
+  if (target.id === me.id) throw new HttpError(409, GUARD[what][0]);
+  if (target.role === 'admin' && target.status === 'activo' && await activeAdmins(env) <= 1) throw new HttpError(409, GUARD[what][1]);
+}
+async function createUser(req, env) {
+  const b = await body(req, 4000), u = cleanNewUser(b), role = ROLES.includes(b.role) ? b.role : 'empleado';
+  const id = await insertUser(env, u, role, 'activo');
+  return json({user: await getUser(env, id)}, 201);
+}
+async function updateUser(req, env, me, id) {
+  const b = await body(req, 2000), t = await getUser(env, id);
+  if (!t) throw new HttpError(404, 'Ese usuario ya no existe.');
+  const set = (sql, ...v) => env.DB.prepare(`UPDATE users SET ${sql} WHERE id = ?`).bind(...v, id).run();
+  switch (b.accion) {
+    case 'aceptar':
+      if (t.status !== 'pendiente') bad('Ese usuario no está pendiente.');
+      await set("status = 'activo'"); break;
+    case 'activar':
+      if (t.status !== 'bloqueado') bad('Ese usuario no está bloqueado.');
+      await set("status = 'activo'"); break;
+    case 'bloquear':
+      if (t.status !== 'activo') bad('Solo se pueden bloquear usuarios activos.');
+      await guardSelfAndLastAdmin(env, me, t, 'bloquear');
+      await set("status = 'bloqueado'"); await killSessions(env, id); break;
+    case 'hacer-admin':
+      if (t.status !== 'activo') bad('Primero activa a ese usuario.');
+      await set("role = 'admin'"); break;
+    case 'quitar-admin':
+      if (t.role !== 'admin') bad('Ese usuario no es administrador.');
+      await guardSelfAndLastAdmin(env, me, t, 'quitar-admin');
+      await set("role = 'empleado'"); break;
+    case 'password':
+      checkNewPassword(b.password);
+      await set('pass_hash = ?', await hashPassword(b.password));
+      /* Las otras sesiones de ese usuario se cierran; si es la propia, se queda abierta la de este navegador. */
+      await killSessions(env, id, t.id === me.id ? await sha256(cookieValue(req)) : '');
+      break;
+    default: bad('Acción inválida.');
+  }
+  return json({user: await getUser(env, id)});
+}
+async function deleteUser(env, me, id) {
+  const t = await getUser(env, id);
+  if (!t) throw new HttpError(404, 'Ese usuario ya no existe.');
+  if (t.status !== 'pendiente') await guardSelfAndLastAdmin(env, me, t, 'eliminar');
+  await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id)]);
+  return json({ok: true});
 }
 
 /* ---------- inventario ---------- */
@@ -311,11 +412,20 @@ async function route(req, env) {
 
   if (path === '/api/admin/login' && m === 'POST') return login(req, env);
   if (path === '/api/admin/logout' && m === 'POST') return logout(req, env);
+  if (path === '/api/admin/pedir-acceso' && m === 'POST') return requestAccess(req, env);
   /* ¿Hay sesión? Sin sesión responde 200 con user null (así la pantalla de entrar no deja un error 401 en la consola). */
-  if (path === '/api/admin/me' && m === 'GET') { const u = await currentUser(req, env); return json({user: u ? u.username : null}) }
+  if (path === '/api/admin/me' && m === 'GET') { const u = await currentUser(req, env); return json(u ? userOut(u) : {user: null}) }
   if (path.startsWith('/api/admin/')) {
-    const user = await requireAdmin(req, env);
-    if (path === '/api/admin/me') return json({user: user.username});
+    const user = await requireUser(req, env);
+    if (path === '/api/admin/me') return json(userOut(user));
+    /* Usuarios: solo administradores (los empleados usan todo lo demás). */
+    if ((x = path.match(/^\/api\/admin\/usuarios(?:\/(\d+))?$/))) {
+      if (user.role !== 'admin') throw new HttpError(403, 'Solo el administrador puede ver y cambiar usuarios.');
+      if (!x[1] && m === 'GET') return listUsers(env);
+      if (!x[1] && m === 'POST') return createUser(req, env);
+      if (x[1] && m === 'PATCH') return updateUser(req, env, user, Number(x[1]));
+      if (x[1] && m === 'DELETE') return deleteUser(env, user, Number(x[1]));
+    }
     if (path === '/api/admin/vehicles' && m === 'GET') return json({vehicles: await listVehicles(env, true)});
     if (path === '/api/admin/vehicles/restore' && m === 'POST') return restoreVehicles(req, env);
     if ((x = path.match(/^\/api\/admin\/vehicles\/([^/]+)$/))) {

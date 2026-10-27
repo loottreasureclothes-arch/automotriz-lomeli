@@ -1,6 +1,6 @@
 /* Panel Lomelí (/panel/). Mismo diseño que PCC System (Shell, Inicio, tablas, detalle) con el rojo de Lomelí.
    Usa la API del servidor (backend/src/index.js): la sesión es una cookie HttpOnly que pone el servidor.
-   Secciones: Inicio, Autos, Citas, Venta de autos, Prospectos de crédito y Solicitudes de crédito. */
+   Secciones: Inicio, Autos, Citas, Venta de autos, Prospectos de crédito, Solicitudes de crédito y (solo administradores) Usuarios. */
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -49,6 +49,15 @@
     firma: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
     pin: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
     rejilla: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    usuarios: '<circle cx="18" cy="15" r="3"/><circle cx="9" cy="7" r="4"/><path d="M10 15H6a4 4 0 0 0-4 4v2"/><path d="m21.7 16.4-.9-.3"/><path d="m15.2 13.9-.9-.3"/><path d="m16.6 18.7.3-.9"/><path d="m19.1 12.2.3-.9"/><path d="m19.6 18.7-.4-1"/><path d="m16.8 12.3-.4-1"/><path d="m14.3 16.6 1-.4"/><path d="m20.7 13.8 1-.4"/>',
+    llave: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+    escudo: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    abierto: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+    palomita: '<path d="M20 6 9 17l-5-5"/>',
+    tache: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    agregaUsuario: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+    arroba: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+    tel: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
     alerta: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
   };
   const ico = (n, c = '') => `<span class="ico ${c}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg></span>`;
@@ -64,21 +73,24 @@
   const NUEVO = {citas: 'Pendiente', ventas: 'Nueva', prospectos: 'Nuevo', solicitudes: 'Recibida'};
   const TONO = {Pendiente: 'zona', Nueva: 'zona', Nuevo: 'zona', Recibida: 'zona', Confirmada: 'proceso', Contactado: 'proceso', 'En revisión': 'proceso', 'Oferta enviada': 'proceso', 'Solicitud iniciada': 'proceso', 'Revisión agendada': 'aviso', 'Enviada al banco': 'aviso', Atendida: 'bien', Comprado: 'bien', Aprobada: 'bien', Cerrado: 'bien', Cancelada: 'neutro', Descartado: 'neutro', Rechazada: 'mal'};
   const pill = (s, t = TONO[s] || 'neutro') => `<span class="pill t-${t}"><i></i>${esc(s)}</span>`;
-  /* Secciones del menú: puntito + título, como PCC */
-  const SECCIONES = [
+  /* Secciones del menú: puntito + título, como PCC. «Administración» solo la ven los administradores. */
+  const TODAS = [
     {titulo: 'Resumen', items: [['inicio', 'Inicio', 'Inicio']]},
     {titulo: 'Inventario', items: [['autos', 'Autos', 'Autos']]},
     {titulo: 'Clientes', items: [['citas', 'Citas', 'Citas'], ['ventas', 'Venta de autos', 'Venden']]},
-    {titulo: 'Crédito', items: [['prospectos', 'Prospectos de crédito', 'Prospectos', 'Prospectos'], ['solicitudes', 'Solicitudes de crédito', 'Crédito', 'Solicitudes']]}
+    {titulo: 'Crédito', items: [['prospectos', 'Prospectos de crédito', 'Prospectos', 'Prospectos'], ['solicitudes', 'Solicitudes de crédito', 'Crédito', 'Solicitudes']]},
+    {titulo: 'Administración', soloAdmin: true, items: [['usuarios', 'Usuarios', 'Usuarios']]}
   ];
-  const NOMBRE = Object.fromEntries(SECCIONES.flatMap(s => s.items.map(([k, t]) => [k, t])));
-  const CORTO = Object.fromEntries(SECCIONES.flatMap(s => s.items.map(([k, , c]) => [k, c])));
+  const esAdmin = () => yo.role === 'admin';
+  const secciones = () => TODAS.filter(s => !s.soloAdmin || esAdmin());
+  const NOMBRE = Object.fromEntries(TODAS.flatMap(s => s.items.map(([k, t]) => [k, t])));
+  const CORTO = Object.fromEntries(TODAS.flatMap(s => s.items.map(([k, , c]) => [k, c])));
   const CELULAR = ['inicio', 'autos', 'citas', 'ventas', 'solicitudes'];
   const TIPOS_AUTO = ['SUV', 'Sedán', 'Pick Up', 'Hatchback'];
   const FIN = {bancario: 'Crédito bancario', autofin: 'Autofinanciamiento', remate: 'Remate de contado'};
   const MARCAS = ['volkswagen', 'suzuki', 'cupra', 'nissan', 'toyota', 'ram', 'chevrolet', 'kia', 'bmw', 'mercedes-benz', 'honda', 'seat'];
 
-  let usuario = '', autos = [], reg = {citas: [], ventas: [], prospectos: [], solicitudes: []}, cargado = false;
+  let usuario = '', yo = {}, usuarios = [], filtroUsr = '', claveDe = null, autos = [], reg = {citas: [], ventas: [], prospectos: [], solicitudes: []}, cargado = false;
   const filtro = {autos: 'todos', citas: '', ventas: '', prospectos: '', solicitudes: ''};
   const busca = {autos: '', citas: '', ventas: '', prospectos: '', solicitudes: ''};
   let editando = null, fotosBorrador = [], rango = '30', metrica = 'contactos';
@@ -97,15 +109,46 @@
 
   /* ---------- sesión ---------- */
   function errorEntrar(msg) { const e = $('#loginError'); e.textContent = msg || ''; e.hidden = !msg }
+  /* Entrar ⇄ Pide acceso ⇄ Listo (misma caja de la pantalla de entrar) */
+  function pantallaEntrar(cual) {
+    $('#loginForm').hidden = cual !== 'entrar'; $('#pedirForm').hidden = cual !== 'pedir'; $('#pedirListo').hidden = cual !== 'listo';
+    document.title = (cual === 'entrar' ? 'Entrar' : 'Pide acceso') + ' · Panel Lomelí';
+    const foco = cual === 'entrar' ? '#loginForm [name=usuario]' : cual === 'pedir' ? '#pedirForm [name=nombre]' : '#pedirListo button';
+    setTimeout(() => $(foco)?.focus(), 0);
+  }
+  function errorPedir(msg) { const e = $('#pedirError'); e.textContent = msg || ''; e.hidden = !msg }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-pedir]')) { errorPedir(''); pantallaEntrar('pedir') }
+    if (e.target.closest('[data-entrar]')) { errorEntrar(''); pantallaEntrar('entrar') }
+  });
+  $('#pedirForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = new FormData(e.target), b = $('#pedirForm button[type=submit]'), v = k => String(f.get(k) || '').trim();
+    const tel = v('telefono').replace(/\D/g, '');
+    if (v('nombre').length < 2) return errorPedir('Escribe tu nombre.');
+    if (!/^[a-zA-Z0-9._-]{3,30}$/.test(v('usuario'))) return errorPedir('El usuario debe tener de 3 a 30 letras o números, sin espacios ni acentos.');
+    if (String(f.get('password')).length < 8) return errorPedir('La contraseña debe tener al menos 8 caracteres.');
+    if (f.get('password') !== f.get('password2')) return errorPedir('Las contraseñas no coinciden.');
+    if (tel && tel.length !== 10) return errorPedir('El teléfono debe tener 10 dígitos (o déjalo vacío).');
+    b.disabled = true; b.textContent = 'Enviando…'; errorPedir('');
+    const r = await api('admin/pedir-acceso', {method: 'POST', body: {nombre: v('nombre'), usuario: v('usuario'), password: f.get('password'), telefono: tel, website: f.get('website')}});
+    b.disabled = false; b.textContent = 'Pedir acceso';
+    if (!r.ok) return errorPedir(r.data.error || 'No se pudo enviar. Intenta de nuevo.');
+    e.target.reset(); pantallaEntrar('listo');
+  });
   function verEntrar(msg) {
-    $('#app').hidden = true; $('#entrar').hidden = false; errorEntrar(msg);
+    $('#app').hidden = true; $('#entrar').hidden = false; errorEntrar(msg); pantallaEntrar('entrar');
     document.title = 'Entrar · Panel Lomelí';
     setTimeout(() => $('#loginForm [name=usuario]').focus(), 0);
   }
-  function sesionTerminada() { usuario = ''; cargado = false; verEntrar('Tu sesión terminó. Vuelve a entrar.') }
+  function sesionTerminada() { usuario = ''; yo = {}; cargado = false; verEntrar('Tu sesión terminó. Vuelve a entrar.') }
+  const iniciales = n => String(n || '').trim().split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase() || '?';
+  const ROL = {admin: 'Administrador', empleado: 'Empleado'};
+  function pintaQuien() { $('#quien').textContent = yo.name || usuario; $('#quienRol').textContent = ROL[yo.role] || ''; $('#avatar').textContent = iniciales(yo.name || usuario) }
+  function ponYo(d) { usuario = d.user; yo = {user: d.user, name: d.name || d.user, role: d.role} }
   async function verApp() {
     $('#entrar').hidden = true; $('#app').hidden = false;
-    $('#quien').textContent = usuario; $('#avatar').textContent = usuario.slice(0, 2).toUpperCase();
+    pintaQuien();
     if (!location.hash) history.replaceState(null, '', '#inicio');
     leerRuta(); pinta(); await cargar(); pinta();
   }
@@ -116,43 +159,48 @@
     b.disabled = true; b.textContent = 'Revisando…'; errorEntrar('');
     const r = await api('admin/login', {method: 'POST', body: {usuario: f.get('usuario'), password: f.get('password')}});
     b.disabled = false; b.textContent = 'Entrar';
-    if (r.ok) { usuario = r.data.user; e.target.reset(); verApp() }
+    if (r.ok) { ponYo(r.data); e.target.reset(); verApp() }
     else errorEntrar(r.data.error || 'Usuario o contraseña incorrectos.');
   });
   $('#verClave').addEventListener('click', () => { const i = $('#loginForm [name=password]'), v = i.type === 'password'; i.type = v ? 'text' : 'password'; $('#verClave').textContent = v ? 'Ocultar' : 'Ver'; $('#verClave').setAttribute('aria-label', v ? 'Ocultar contraseña' : 'Mostrar contraseña') });
   async function salir() {
     await api('admin/logout', {method: 'POST'});
-    usuario = ''; autos = []; reg = {citas: [], ventas: [], prospectos: [], solicitudes: []}; cargado = false; editando = null;
+    usuario = ''; yo = {}; usuarios = []; claveDe = null; autos = []; reg = {citas: [], ventas: [], prospectos: [], solicitudes: []}; cargado = false; editando = null;
     verEntrar('Cerraste sesión.');
   }
   document.addEventListener('click', e => { if (e.target.closest('[data-salir]')) salir() });
 
   /* ---------- datos ---------- */
   async function cargar() {
-    const [a, ...rs] = await Promise.all([api('admin/vehicles'), ...Object.keys(reg).map(k => api('admin/registros/' + k))]);
+    /* Primero «quién soy» (si un administrador te cambió el rol, el menú se ajusta). */
+    const me = await api('admin/me'); if (!me.ok || !me.data.user) { if (me.ok) sesionTerminada(); return }
+    ponYo(me.data); pintaQuien();
+    const [a, u, ...rs] = await Promise.all([api('admin/vehicles'), esAdmin() ? api('admin/usuarios') : null, ...Object.keys(reg).map(k => api('admin/registros/' + k))]);
     if (a.status === 401) return;
     if (a.ok) autos = a.data.vehicles || [];
+    usuarios = u && u.ok ? u.data.users || [] : [];
     Object.keys(reg).forEach((k, i) => { if (rs[i].ok) reg[k] = rs[i].data.records || [] });
-    if (!a.ok || rs.some(r => !r.ok)) aviso('No se pudo leer todo del servidor. Toca Actualizar.');
+    if (!a.ok || (u && !u.ok) || rs.some(r => !r.ok)) aviso('No se pudo leer todo del servidor. Toca Actualizar.');
     cargado = true;
   }
-  const nuevos = k => NUEVO[k] ? reg[k].filter(r => r.status === NUEVO[k]).length : 0;
+  const pendientes = () => usuarios.filter(x => x.status === 'pendiente').length;
+  const nuevos = k => k === 'usuarios' ? (esAdmin() ? pendientes() : 0) : NUEVO[k] ? reg[k].filter(r => r.status === NUEVO[k]).length : 0;
 
   /* ---------- menú lateral, migas y barra del celular ---------- */
   function pintaMenu(r) {
-    $('#nav').innerHTML = SECCIONES.map(s => `<div><div class="navCab"><i></i><span>${esc(s.titulo)}</span></div><div class="navItems">${s.items.map(([k, t, , n]) => `<a class="navLiga" href="#${k}" ${r === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${esc(n || t)}</span>${nuevos(k) ? `<span class="cuenta" title="Nuevos">${nuevos(k)}</span>` : ''}</a>`).join('')}</div></div>`).join('');
+    $('#nav').innerHTML = secciones().map(s => `<div><div class="navCab"><i></i><span>${esc(s.titulo)}</span></div><div class="navItems">${s.items.map(([k, t, , n]) => `<a class="navLiga" href="#${k}" ${r === k ? 'aria-current="page"' : ''}>${ico(k)}<span>${esc(n || t)}</span>${nuevos(k) ? `<span class="cuenta" title="${k === 'usuarios' ? 'Solicitudes de acceso' : 'Nuevos'}">${nuevos(k)}</span>` : ''}</a>`).join('')}</div></div>`).join('');
     $('#barraCel').innerHTML = CELULAR.map(k => `<a href="#${k}" ${r === k ? 'aria-current="page"' : ''}>${ico(k)}${nuevos(k) ? `<span class="punto">${nuevos(k)}</span>` : ''}<span>${esc(CORTO[k])}</span></a>`).join('');
   }
   const atrasDe = (r, id) => id ? '#' + r : '#inicio';
   function pintaMigas(r, id) {
-    const sec = SECCIONES.find(s => s.items.some(([k]) => k === r));
+    const sec = TODAS.find(s => s.items.some(([k]) => k === r));
     const atras = r !== 'inicio' || id ? `<a class="btnAtras" href="${atrasDe(r, id)}">${ico('atras', 'i17')}Atrás</a>` : '';
     $('#migas').innerHTML = `${atras}<a class="migaSeccion" href="#${sec.items[0][0]}"><span><i></i>${esc(sec.titulo)}</span></a>${ico('chev', 'i14 chev')}<a class="migaPantalla" href="#${r}">${ico(r, 'i15')}<span>${esc(NOMBRE[r])}</span></a>${id ? `${ico('chev', 'i14 chev siempre')}<span class="migaDetalle">${id === 'nuevo' ? 'Nuevo' : 'Detalle'}</span>` : ''}`;
     $('#atrasCel').innerHTML = atras;
   }
 
   /* ---------- rutas ---------- */
-  function ruta() { const [r, id] = location.hash.slice(1).split('/'); return {r: NOMBRE[r] ? r : 'inicio', id: id ? decodeURIComponent(id) : ''} }
+  function ruta() { const [r, id] = location.hash.slice(1).split('/'); return {r: NOMBRE[r] && (r !== 'usuarios' || esAdmin()) ? r : 'inicio', id: id ? decodeURIComponent(id) : ''} }
   function leerRuta() {
     const {r, id} = ruta(); editando = null;
     if (r === 'autos' && id === 'nuevo') { editando = ''; fotosBorrador = [] }
@@ -167,7 +215,7 @@
     if (!cargado) { v.innerHTML = '<p class="cargando">Cargando…</p>'; return }
     if (r === 'autos' && editando && !autos.some(x => x.id === editando)) editando = null;
     const y = window.scrollY;
-    v.innerHTML = r === 'inicio' ? vInicio() : r === 'autos' ? vAutos() : r === 'solicitudes' && id ? vSolicitud(id) : vRegistros(r);
+    v.innerHTML = r === 'inicio' ? vInicio() : r === 'usuarios' ? vUsuarios() : r === 'autos' ? vAutos() : r === 'solicitudes' && id ? vSolicitud(id) : vRegistros(r);
     if (r === 'autos' && editando !== null) prepararForm();
     if (r === 'inicio') prepararGrafica();
     if (silencioso) window.scrollTo(0, y);
@@ -288,7 +336,8 @@
       !citasHoy && nCitas && aviso1('#citas', 'citas', 'warn', `${plural(nCitas, 'cita sin confirmar', 'citas sin confirmar')}`, 'Pendientes de confirmar'),
       nSol && aviso1('#solicitudes', 'solicitudes', 'bad', `${plural(nSol, 'solicitud nueva', 'solicitudes nuevas')}`, 'Revisar y mandar al banco'),
       nVta && aviso1('#ventas', 'ventas', 'warn', `${plural(nVta, 'preoferta nueva', 'preofertas nuevas')}`, 'Clientes que quieren vender su auto'),
-      nPro && aviso1('#prospectos', 'prospectos', 'warn', `${plural(nPro, 'prospecto nuevo', 'prospectos nuevos')}`, 'Dejaron sus datos para crédito')
+      nPro && aviso1('#prospectos', 'prospectos', 'warn', `${plural(nPro, 'prospecto nuevo', 'prospectos nuevos')}`, 'Dejaron sus datos para crédito'),
+      nuevos('usuarios') && aviso1('#usuarios', 'usuarios', 'warn', `${plural(nuevos('usuarios'), 'persona pide', 'personas piden')} acceso al panel`, 'Acéptalas o recházalas en Usuarios')
     ].filter(Boolean);
     return `<div class="inicio">
       ${titulo(saludo, `${fecha.charAt(0).toUpperCase() + fecha.slice(1)} · así va Lomelí.`, tabs(RANGOS.map(([k, l]) => [k, l]), rango, 'data-rango'))}
@@ -323,8 +372,8 @@
         </div></section>
       </div>
       <section class="menuCel" aria-label="Todas las pantallas"><h2>Todas las pantallas</h2>
-        ${SECCIONES.map(s => `<div><div class="navCab"><i></i><span>${esc(s.titulo)}</span></div><div class="menuCelRejilla">${s.items.map(([k, l]) => `<a href="#${k}">${ico(k)}<span>${esc(l)}</span></a>`).join('')}</div></div>`).join('')}
-        <div><div class="navCab"><i></i><span>Cuenta</span></div><div class="menuCelRejilla"><a href="../index.html" target="_blank" rel="noopener">${ico('web')}<span>Ver el sitio</span></a><button type="button" data-salir>${ico('salir')}<span>Cerrar sesión (${esc(usuario)})</span></button></div></div>
+        ${secciones().map(s => `<div><div class="navCab"><i></i><span>${esc(s.titulo)}</span></div><div class="menuCelRejilla">${s.items.map(([k, l]) => `<a href="#${k}">${ico(k)}<span>${esc(l)}</span></a>`).join('')}</div></div>`).join('')}
+        <div><div class="navCab"><i></i><span>Cuenta</span></div><div class="menuCelRejilla"><a href="../index.html" target="_blank" rel="noopener">${ico('web')}<span>Ver el sitio</span></a><button type="button" data-salir>${ico('salir')}<span>Cerrar sesión (${esc(yo.name || usuario)})</span></button></div></div>
       </section>
     </div>`;
   }
@@ -504,7 +553,97 @@
       </div>`;
   }
 
+  /* ---------- Usuarios (como «Usuarios y permisos» de PCC; solo administradores) ---------- */
+  const ESTADOS_USR = [['pendiente', 'Pendientes'], ['activo', 'Activos'], ['bloqueado', 'Bloqueados']];
+  const SUB_USR = {pendiente: 'Pidieron acceso desde la pantalla de entrar. Acéptalos para que puedan entrar.', activo: 'Pueden entrar al panel.', bloqueado: 'No pueden entrar hasta que los actives.'};
+  function vUsuarios() {
+    const cuenta = k => usuarios.filter(u => u.status === k).length;
+    if (!filtroUsr) filtroUsr = cuenta('pendiente') ? 'pendiente' : 'activo';
+    const lista = usuarios.filter(u => u.status === filtroUsr).sort((a, b) => (a.role === 'admin' ? 0 : 1) - (b.role === 'admin' ? 0 : 1) || String(a.name || a.username).localeCompare(String(b.name || b.username), 'es'));
+    const admins = usuarios.filter(u => u.role === 'admin' && u.status === 'activo').length;
+    const vacios = {pendiente: ['No hay solicitudes de acceso', 'Cuando alguien toque «Pide acceso» en la pantalla de entrar, aparece aquí.'], activo: ['No hay usuarios activos', ''], bloqueado: ['No hay usuarios bloqueados', 'Los que bloquees aparecen aquí.']}[filtroUsr];
+    return titulo('Usuarios', 'Quién entra al panel. Los administradores aceptan a los nuevos y cambian permisos.')
+      + `<div class="barraFiltros">${tabs(ESTADOS_USR.map(([k, t]) => [k, t, cuenta(k)]), filtroUsr, 'data-filtro-usr')}</div>`
+      + `<div class="usrRejilla"><section class="card usrLista">${seccionCab('usuarios', ESTADOS_USR.find(x => x[0] === filtroUsr)[1], SUB_USR[filtroUsr], `<span class="contador">${plural(lista.length, 'usuario', 'usuarios')}</span>`)}
+          ${lista.length ? `<ul>${lista.map(u => filaUsuario(u, admins)).join('')}</ul>` : `<div class="usrVacio">${vacio('usuarios', vacios[0], vacios[1])}</div>`}
+        </section>
+        <div class="usrLado">
+          <form class="card" id="formUsuario" novalidate>${seccionCab('agregaUsuario', 'Agregar usuario', 'Entra de inmediato, sin esperar.')}
+            <div class="usrCampos">
+              <label class="campo"><span class="sr">Nombre</span><input name="nombre" maxlength="80" placeholder="Nombre" autocomplete="off"></label>
+              <label class="campo"><span class="sr">Usuario</span><input name="usuario" maxlength="30" placeholder="Usuario (para entrar)" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+              <label class="campo"><span class="sr">Contraseña</span><input name="password" type="password" placeholder="Contraseña (mínimo 8)" autocomplete="new-password"></label>
+              <label class="campo"><span class="sr">Teléfono</span><input name="telefono" type="tel" inputmode="numeric" maxlength="10" placeholder="Teléfono (opcional)" autocomplete="off"></label>
+              <label class="campo"><span class="sr">Tipo</span><select name="role"><option value="empleado">Empleado</option><option value="admin">Administrador</option></select></label>
+            </div>
+            <p class="error" id="errorUsuario" role="alert"></p>
+            <button class="btn usrAgregar" type="submit">${ico('mas', 'i16')}Agregar</button>
+          </form>
+          <section class="card">${seccionCab('llave', 'Cómo entran')}
+            <p class="sm muted">Cada quien entra con su usuario y su contraseña. Las contraseñas se guardan cifradas: nadie las puede ver, solo cambiarlas.</p>
+            <p class="sm muted" style="margin-top:8px"><b>Administrador:</b> ve todo y maneja Usuarios. <b>Empleado:</b> usa el panel, pero no ve Usuarios.</p>
+            <p class="xs faint" style="margin-top:8px">Un usuario bloqueado o eliminado sale del panel al momento.</p>
+          </section>
+        </div></div>`;
+  }
+  function filaUsuario(u, admins) {
+    const mio = u.username === yo.user, ultimoAdmin = u.role === 'admin' && u.status === 'activo' && admins <= 1;
+    const tapa = mio ? 'No puedes hacerlo con tu propia cuenta' : ultimoAdmin ? 'Tiene que quedar al menos un administrador' : '';
+    const b = (accion, icon, txt, cls = 'btnGhost', bloqueo = '') => `<button type="button" class="btn ${cls} btnChico" data-usr="${accion}" data-id="${u.id}" ${bloqueo ? `disabled title="${esc(bloqueo)}"` : ''}>${ico(icon, 'i14')}${txt}</button>`;
+    const acc = u.status === 'pendiente' ? b('aceptar', 'palomita', 'Aceptar', '') + b('rechazar', 'tache', 'Rechazar', 'btnPeligro')
+      : u.status === 'activo' ? b('password', 'llave', 'Contraseña') + (u.role === 'admin' ? b('quitar-admin', 'escudo', 'Quitar admin', 'btnGhost', tapa) : b('hacer-admin', 'escudo', 'Hacer admin')) + b('bloquear', 'candado', 'Bloquear', 'btnGhost', tapa) + b('eliminar', 'basura', 'Eliminar', 'btnPeligro', tapa)
+      : b('activar', 'abierto', 'Activar', '') + b('password', 'llave', 'Contraseña') + b('eliminar', 'basura', 'Eliminar', 'btnPeligro');
+    const datos = ['@' + u.username, u.phone, u.status === 'pendiente' ? 'pidió acceso ' + cuando(String(u.created_at).replace(' ', 'T') + 'Z') : '', u.status === 'activo' && u.sessions ? 'en línea' : ''].filter(Boolean);
+    return `<li class="usr ${u.status !== 'activo' ? 'apagado' : ''}"><div class="usrFila">
+        <span class="usrAvatar">${esc(iniciales(u.name || u.username))}</span>
+        <div class="usrTxt"><b>${esc(u.name || u.username)}${mio ? ' <small>(tú)</small>' : ''}</b><span class="usrDatos">${u.status === 'activo' ? `<span class="etq ${u.role === 'admin' ? 'rojo' : ''}">${ROL[u.role]}</span>` : ''}${esc(datos.join(' · '))}</span></div>
+        <div class="usrAcc">${acc}</div></div>
+      ${claveDe === u.id ? `<form class="usrClave" data-clave="${u.id}" novalidate><label class="campo"><span class="sr">Contraseña nueva para ${esc(u.name || u.username)}</span><input name="password" type="password" placeholder="Contraseña nueva (mínimo 8)" autocomplete="new-password"></label><button class="btn btnChico" type="submit">Guardar</button><button class="btn btnGhost btnChico" type="button" data-usr="cancelar-clave" data-id="${u.id}">Cancelar</button></form>` : ''}
+    </li>`;
+  }
+  const MSG_USR = {aceptar: 'Usuario aceptado. Ya puede entrar.', activar: 'Usuario activado.', bloquear: 'Usuario bloqueado. Ya no puede entrar.', 'hacer-admin': 'Ahora es administrador.', 'quitar-admin': 'Ahora es empleado.', password: 'Contraseña cambiada.'};
+  async function accionUsuario(accion, id, extra = {}) {
+    const u = usuarios.find(x => x.id === id); if (!u) return;
+    const nombre = u.name || u.username;
+    if (accion === 'rechazar' || accion === 'eliminar') {
+      if (!confirm(accion === 'rechazar' ? `¿Rechazar la solicitud de ${nombre}? Se borra y no podrá entrar.` : `¿Eliminar a ${nombre}? Ya no podrá entrar. No se puede deshacer.`)) return;
+      const r = await api('admin/usuarios/' + id, {method: 'DELETE'});
+      if (!r.ok && r.status !== 404) return aviso(r.data.error || 'No se pudo eliminar.');
+      usuarios = usuarios.filter(x => x.id !== id); pinta(true); return aviso(accion === 'rechazar' ? 'Solicitud rechazada.' : 'Usuario eliminado.');
+    }
+    if (accion === 'bloquear' && !confirm(`¿Bloquear a ${nombre}? Sale del panel al momento y no podrá entrar hasta que lo actives.`)) return;
+    if (accion === 'quitar-admin' && !confirm(`¿Quitarle lo de administrador a ${nombre}? Seguirá entrando como empleado.`)) return;
+    const r = await api('admin/usuarios/' + id, {method: 'PATCH', body: {accion, ...extra}});
+    if (!r.ok) { aviso(r.data.error || 'No se pudo guardar.'); if (r.status === 404) { usuarios = usuarios.filter(x => x.id !== id); pinta(true) } return false }
+    usuarios = usuarios.map(x => x.id === id ? r.data.user : x);
+    if (accion === 'aceptar' && !usuarios.some(x => x.status === 'pendiente')) filtroUsr = 'activo';
+    pinta(true); aviso(MSG_USR[accion]); return true;
+  }
+
   /* ---------- acciones ---------- */
+  $('#vista').addEventListener('submit', async e => {
+    const f = e.target;
+    if (f.id === 'formUsuario') {
+      e.preventDefault();
+      const d = new FormData(f), v = k => String(d.get(k) || '').trim(), err = $('#errorUsuario'), tel = v('telefono').replace(/\D/g, '');
+      if (v('nombre').length < 2) return err.textContent = 'Escribe el nombre.';
+      if (!/^[a-zA-Z0-9._-]{3,30}$/.test(v('usuario'))) return err.textContent = 'El usuario debe tener de 3 a 30 letras o números, sin espacios ni acentos.';
+      if (String(d.get('password')).length < 8) return err.textContent = 'La contraseña debe tener al menos 8 caracteres.';
+      if (tel && tel.length !== 10) return err.textContent = 'El teléfono debe tener 10 dígitos (o déjalo vacío).';
+      const b = f.querySelector('button[type=submit]'); b.disabled = true; err.textContent = '';
+      const r = await api('admin/usuarios', {method: 'POST', body: {nombre: v('nombre'), usuario: v('usuario'), password: d.get('password'), telefono: tel, role: d.get('role')}});
+      b.disabled = false;
+      if (!r.ok) return err.textContent = r.data.error || 'No se pudo agregar.';
+      usuarios = [...usuarios, r.data.user]; filtroUsr = 'activo'; pinta(true); aviso('Usuario agregado. Ya puede entrar.');
+    }
+    if (f.dataset.clave) {
+      e.preventDefault();
+      const id = Number(f.dataset.clave), p = String(new FormData(f).get('password') || '');
+      if (p.length < 8) { aviso('La contraseña debe tener al menos 8 caracteres.'); return f.elements.password.focus() }
+      const b = f.querySelector('button[type=submit]'); b.disabled = true;
+      claveDe = null; if (await accionUsuario('password', id, {password: p}) === false) { claveDe = id; b.disabled = false }
+    }
+  });
   $('#vista').addEventListener('click', async e => {
     const a = e.target.closest('[data-ir-filtro]'); if (a) { filtro.autos = a.dataset.irFiltro; return }
     const b = e.target.closest('button'); if (!b) return;
@@ -514,6 +653,13 @@
     if ('cancelarAuto' in d) { cerrarForm(); return }
     if (d.filtroAuto) { filtro.autos = d.filtroAuto; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#listaAutos').innerHTML = listaAutos(); return }
     if (d.filtro) { filtro[d.filtro] = d.v; pinta(true); return }
+    if (d.filtroUsr) { filtroUsr = d.filtroUsr; claveDe = null; pinta(true); return }
+    if (d.usr) {
+      const id = Number(d.id);
+      if (d.usr === 'password') { claveDe = id; pinta(true); $(`[data-clave="${id}"] input`)?.focus(); return }
+      if (d.usr === 'cancelar-clave') { claveDe = null; pinta(true); return }
+      b.disabled = true; await accionUsuario(d.usr, id); b.disabled = false; return;
+    }
     if (d.borrarAuto) {
       const c = autos.find(x => x.id === d.borrarAuto); if (!c || !confirm(`¿Eliminar ${nombreAuto(c)}? Se borran también sus fotos. No se puede deshacer.`)) return;
       const r = await api('admin/vehicles/' + encodeURIComponent(c.id), {method: 'DELETE'});
@@ -547,5 +693,5 @@
 
   /* ---------- arranque ---------- */
   pintaIconos();
-  (async () => { const r = await api('admin/me'); if (r.ok && r.data.user) { usuario = r.data.user; verApp() } else verEntrar(r.status === 0 ? 'No hay conexión con el servidor.' : '') })();
+  (async () => { const r = await api('admin/me'); if (r.ok && r.data.user) { ponYo(r.data); verApp() } else verEntrar(r.status === 0 ? 'No hay conexión con el servidor.' : '') })();
 })();

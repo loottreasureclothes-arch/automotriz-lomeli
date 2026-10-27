@@ -3,7 +3,7 @@
    2. Aplica las migraciones de D1 (local).
    3. Sube las fotos del catálogo (assets/catalogo/*.jpg) a R2 (local) como fotos/catalogo/...
    4. Carga los 24 autos de data.js en D1 (no pisa cambios hechos en el panel; con --reset sí).
-   5. Crea o actualiza el usuario administrador.
+   5. Crea o actualiza el usuario principal (administrador, activo).
    Uso: npm run seed   ·   npm run seed:reset (borra el inventario y lo vuelve a cargar de data.js) */
 import {readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync} from 'node:fs';
 import {randomBytes, pbkdf2Sync} from 'node:crypto';
@@ -49,8 +49,8 @@ const hash = `pbkdf2$${iter}$${salt.toString('base64')}$${pbkdf2Sync(pass, salt,
 const sql = [
   ...(reset ? ['DELETE FROM vehicles;'] : []),
   ...vehicles.map((c, i) => `INSERT OR IGNORE INTO vehicles (id, state, sort, data) VALUES (${q(c.id)}, ${q(c.state)}, ${c.order ?? i}, ${q(JSON.stringify(c))});`),
-  /* 5. Usuario del panel */
-  `INSERT INTO users (username, pass_hash) VALUES (${q(vars.ADMIN_USER.toLowerCase())}, ${q(hash)}) ON CONFLICT(username) DO UPDATE SET pass_hash = excluded.pass_hash;`
+  /* 5. Usuario principal del panel: siempre administrador y activo */
+  `INSERT INTO users (username, pass_hash, name, role, status) VALUES (${q(vars.ADMIN_USER.toLowerCase())}, ${q(hash)}, 'Lomelí', 'admin', 'activo') ON CONFLICT(username) DO UPDATE SET pass_hash = excluded.pass_hash, role = 'admin', status = 'activo', name = CASE WHEN users.name = '' THEN excluded.name ELSE users.name END;`
 ].join('\n');
 mkdirSync(path.join(backend, '.wrangler'), {recursive: true});
 const sqlFile = path.join(backend, '.wrangler/seed.sql');
