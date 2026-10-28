@@ -6,6 +6,7 @@
     "dev": "wrangler dev --local",
     "seed": "node scripts/seed.mjs",
     "seed:reset": "node scripts/seed.mjs --reset",
+    "seed:remote": "node scripts/seed.mjs --remote",
     "start": "node scripts/seed.mjs && wrangler dev --local"
   },
   "devDependencies": {

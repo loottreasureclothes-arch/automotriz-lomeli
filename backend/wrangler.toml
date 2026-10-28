@@ -14,7 +14,7 @@ run_worker_first = ["/api/*", "/fotos/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "lomeli"
-database_id = "00000000-0000-0000-0000-000000000000" # solo local; cambiar al crear la base real
+database_id = "d821948b-632f-4783-acc5-e5573d60b7b3"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
