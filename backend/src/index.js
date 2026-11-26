@@ -209,7 +209,8 @@ async function deleteUser(env, me, id) {
 }
 
 /* ---------- inventario ---------- */
-const PHOTO_RE = /^(fotos\/(catalogo|vehicles)\/[\w.-]+\.(jpe?g|png|webp)|assets\/(catalogo\/)?[\w.-]+\.(jpe?g|png|webp))$/;
+const PHOTO_RE = /^(fotos\/(catalogo|vehicles)\/[\w.-]+\.(jpe?g|png|webp|mp4|mov|webm)|assets\/(catalogo\/)?[\w.-]+\.(jpe?g|png|webp))$/;
+const MAX_MEDIA = 300; /* fotos + videos por auto; tope solo de seguridad */
 function cleanCar(b, id) {
   if (!/^[a-z0-9-]{1,80}$/.test(id)) bad('Clave de vehículo inválida.');
   const int = v => (v === '' || v === null || v === undefined ? null : Math.round(Number(v)));
@@ -222,7 +223,7 @@ function cleanCar(b, id) {
     fuel: s(b.fuel, 30), sucursal: BRANCHES.includes(b.sucursal) ? b.sucursal : '', folio: s(b.folio, 20),
     state: CAR_STATES.includes(b.state) ? b.state : 'Disponible', separado: !!b.separado,
     tags: (Array.isArray(b.tags) ? b.tags : []).filter(t => ['nuevo', 'demanda'].includes(t)),
-    photos: (Array.isArray(b.photos) ? b.photos : []).map(String).filter(p => PHOTO_RE.test(p)).slice(0, 8),
+    photos: (Array.isArray(b.photos) ? b.photos : []).map(String).filter(p => PHOTO_RE.test(p)).slice(0, MAX_MEDIA),
     description: s(b.description, 1500), added: /^\d{4}-\d{2}-\d{2}$/.test(b.added || '') ? b.added : iso().slice(0, 10)
   };
   if (Number.isFinite(Number(b.order))) car.order = Number(b.order);
@@ -239,7 +240,7 @@ async function listVehicles(env, admin) {
 }
 const ownPhotos = car => (car?.photos || []).filter(p => p.startsWith('fotos/vehicles/')).map(p => p.slice('fotos/'.length));
 async function saveVehicle(req, env, id) {
-  const car = cleanCar(await body(req, 50_000), id);
+  const car = cleanCar(await body(req, 120_000), id);
   const old = await env.DB.prepare('SELECT data FROM vehicles WHERE id = ?').bind(id).first();
   if (old) {
     await env.DB.prepare("UPDATE vehicles SET data = ?, state = ?, updated_at = datetime('now') WHERE id = ?").bind(JSON.stringify(car), car.state, id).run();
@@ -287,11 +288,52 @@ async function uploadPhoto(req, env) {
   await env.FOTOS.put(key, buf, {httpMetadata: {contentType: type}});
   return json({path: 'fotos/' + key});
 }
-async function serveObject(env, key, cache) {
-  const obj = await env.FOTOS.get(key);
+/* Videos: se suben por partes (R2 multipart) para que no importe el tamaño del archivo. */
+const VID = {'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm'};
+const VIDEO_KEY = /^vehicles\/[0-9a-f-]{36}\.(mp4|mov|webm)$/;
+const PART_MAX = 50 * 1024 * 1024;
+async function videoUpload(req, env, step, url) {
+  if (step === 'inicio') {
+    const type = s(url.searchParams.get('type'), 40);
+    if (!VID[type]) bad('Usa videos MP4, MOV o WebM.');
+    const key = `vehicles/${crypto.randomUUID()}.${VID[type]}`;
+    const up = await env.FOTOS.createMultipartUpload(key, {httpMetadata: {contentType: type}});
+    return json({key, uploadId: up.uploadId});
+  }
+  const key = url.searchParams.get('key') || '', uploadId = url.searchParams.get('uploadId') || '';
+  if (!VIDEO_KEY.test(key) || !uploadId) bad('Subida inválida.');
+  const up = env.FOTOS.resumeMultipartUpload(key, uploadId);
+  if (step === 'parte') {
+    const n = Number(url.searchParams.get('n'));
+    if (!(Number.isInteger(n) && n >= 1 && n <= 10000)) bad('Parte inválida.');
+    const buf = await req.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > PART_MAX) bad('Parte del video inválida.');
+    const part = await up.uploadPart(n, buf);
+    return json({partNumber: part.partNumber, etag: part.etag});
+  }
+  if (step === 'fin') {
+    const b = await body(req, 400_000);
+    const parts = (Array.isArray(b.parts) ? b.parts : []).map(p => ({partNumber: Number(p.partNumber), etag: s(p.etag, 200)}));
+    if (!parts.length) bad('Faltan partes del video.');
+    await up.complete(parts);
+    return json({path: 'fotos/' + key});
+  }
+  if (step === 'cancelar') { await up.abort().catch(() => {}); return json({ok: true}) }
+  bad('Paso inválido.');
+}
+/* Sirve fotos y videos; los videos necesitan "Range" (206) para poder adelantarlos y para que el iPhone los reproduzca. */
+async function serveObject(env, key, cache, req) {
+  const range = req?.headers.get('range');
+  const obj = await env.FOTOS.get(key, range ? {range: req.headers} : undefined);
   if (!obj) return new Response('No encontrado', {status: 404});
-  const h = new Headers(); obj.writeHttpMetadata(h); h.set('etag', obj.httpEtag); h.set('cache-control', cache);
-  return new Response(obj.body, {headers: h});
+  const h = new Headers(); obj.writeHttpMetadata(h); h.set('etag', obj.httpEtag); h.set('cache-control', cache); h.set('accept-ranges', 'bytes');
+  if (range && obj.range && obj.body) {
+    const r = obj.range, start = 'suffix' in r ? obj.size - r.suffix : (r.offset ?? 0), len = 'suffix' in r ? r.suffix : (r.length ?? obj.size - start);
+    h.set('content-range', `bytes ${start}-${start + len - 1}/${obj.size}`); h.set('content-length', String(len));
+    return new Response(obj.body, {status: 206, headers: h});
+  }
+  if (obj.size !== undefined) h.set('content-length', String(obj.size));
+  return new Response(req?.method === 'HEAD' ? null : obj.body, {headers: h});
 }
 
 /* ---------- citas, venta de autos, prospectos y solicitudes ---------- */
@@ -398,7 +440,7 @@ async function route(req, env) {
   if (path.startsWith('/fotos/')) {
     const key = decodeURIComponent(path.slice('/fotos/'.length));
     if (m !== 'GET' && m !== 'HEAD' || !/^(catalogo|vehicles)\/[\w.-]+$/.test(key)) return new Response('No encontrado', {status: 404});
-    return serveObject(env, key, 'public, max-age=86400');
+    return serveObject(env, key, 'public, max-age=86400', req);
   }
   if (path === '/api/health') return json({ok: true});
   if (path === '/api/vehicles' && m === 'GET') return json({vehicles: await listVehicles(env, false)}, 200, {'cache-control': 'no-cache'});
@@ -433,6 +475,7 @@ async function route(req, env) {
       if (m === 'DELETE') return deleteVehicle(env, decodeURIComponent(x[1]));
     }
     if (path === '/api/admin/photos' && m === 'POST') return uploadPhoto(req, env);
+    if ((x = path.match(/^\/api\/admin\/videos\/(inicio|parte|fin|cancelar)$/)) && m === 'POST') return videoUpload(req, env, x[1], url);
     if ((x = path.match(/^\/api\/admin\/archivo\/(ventas\/[\w-]+\/\d\.(?:jpg|png|webp))$/)) && m === 'GET') return serveObject(env, x[1], 'private, max-age=3600');
     if ((x = path.match(/^\/api\/admin\/registros\/(citas|ventas|prospectos|solicitudes)(?:\/([\w-]+))?$/))) {
       if (!x[2] && m === 'GET') return listRecords(env, x[1]);

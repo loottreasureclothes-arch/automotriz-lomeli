@@ -11,6 +11,9 @@
   const cuando = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('es-MX', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) };
   const src = p => /^(fotos|api|assets)\//.test(p || '') ? '/' + p : p;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  /* Medios de un auto: fotos y videos. En el borrador, un video nuevo es {file, url} hasta que se sube. */
+  const esVideo = p => typeof p === 'object' ? true : /\.(mp4|mov|webm)$/i.test(p || '');
+  const verMedio = p => typeof p === 'object' ? p.url : src(p);
 
   /* Íconos: los mismos de lucide-react que usa PCC System, en SVG en línea */
   const P = {
@@ -237,7 +240,7 @@
   const buscador = (k, ph) => `<label class="buscar"><span class="sr">Buscar</span>${ico('buscar')}<input class="input" type="search" data-busca="${k}" value="${esc(busca[k])}" placeholder="${esc(ph)}"></label>`;
   const wa = (tel, msg) => /^\d{10}$/.test(tel || '') ? `<a class="btn btnWa btnChico" target="_blank" rel="noopener" href="https://wa.me/52${tel}?text=${encodeURIComponent(msg)}">${ico('wa', 'i16')}WhatsApp</a>` : '';
   const nombreAuto = c => (c.title || `${c.marca} ${c.modelo} ${c.version || ''} ${c.year || ''}`).replace(/\s+/g, ' ').trim();
-  const portada = c => { const p = (c.photos || [])[0]; if (p) return src(p); const m = String(c.marca || '').toLowerCase(); return MARCAS.includes(m) ? `/assets/marcas/${m}.svg` : '/assets/logo.svg' };
+  const portada = c => { const p = (c.photos || []).find(x => !esVideo(x)); if (p) return src(p); const m = String(c.marca || '').toLowerCase(); return MARCAS.includes(m) ? `/assets/marcas/${m}.svg` : '/assets/logo.svg' };
   const nombreSol = r => { const p = r.p || {}; return [p.nombre, p.paterno, p.materno].filter(Boolean).join(' ') || 'Sin nombre' };
   const clienteDe = (k, r) => k === 'solicitudes' ? nombreSol(r) : r.name;
   const telDe = (k, r) => k === 'solicitudes' ? r.p?.tel : r.phone;
@@ -394,9 +397,9 @@
   function listaAutos() {
     const lista = autosFiltrados(), cta = $('#cuentaAutos'); if (cta) cta.textContent = `${lista.length} de ${autos.length}`;
     if (!lista.length) return vacio('autos', autos.length ? 'No hay autos con ese filtro' : 'Todavía no hay autos', autos.length ? 'Prueba con otro estado o búsqueda.' : 'Toca «Agregar auto» para publicar el primero.');
-    return `<div class="tablaCaja autosTabla"><table><thead><tr><th>Auto</th><th></th><th class="der">Precio</th><th>Estado</th><th class="der">Acciones</th></tr></thead><tbody>${lista.map(c => { const fotos = (c.photos || []).length; return `<tr>
+    return `<div class="tablaCaja autosTabla"><table><thead><tr><th>Auto</th><th></th><th class="der">Precio</th><th>Estado</th><th class="der">Acciones</th></tr></thead><tbody>${lista.map(c => { const fotos = (c.photos || []).filter(x => !esVideo(x)).length, videos = (c.photos || []).length - fotos; return `<tr>
       <td class="sinEt"><img class="miniFoto ${fotos ? '' : 'logoMarca'}" src="${esc(portada(c))}" alt="" loading="lazy"></td>
-      <td class="celPrincipal"><b>${esc(nombreAuto(c))}</b><small>${esc([c.folio, c.km !== null && c.km !== undefined ? num(c.km) + ' km' : '', c.tipo, c.sucursal ? 'Suc. ' + c.sucursal : ''].filter(Boolean).join(' · '))}</small><div class="etqs">${(c.tags || []).map(t => `<span class="etq ${t === 'demanda' ? 'rojo' : ''}">${t === 'nuevo' ? 'Recién llegado' : 'Alta demanda'}</span>`).join('')}<span class="etq">${plural(fotos, 'foto', 'fotos')}</span></div></td>
+      <td class="celPrincipal"><b>${esc(nombreAuto(c))}</b><small>${esc([c.folio, c.km !== null && c.km !== undefined ? num(c.km) + ' km' : '', c.tipo, c.sucursal ? 'Suc. ' + c.sucursal : ''].filter(Boolean).join(' · '))}</small><div class="etqs">${(c.tags || []).map(t => `<span class="etq ${t === 'demanda' ? 'rojo' : ''}">${t === 'nuevo' ? 'Recién llegado' : 'Alta demanda'}</span>`).join('')}<span class="etq">${plural(fotos, 'foto', 'fotos')}${videos ? ' · ' + plural(videos, 'video', 'videos') : ''}</span></div></td>
       <td class="celLado der"><b class="cifra">${money(c.price)}</b><small>${esc(FIN[c.fin] || FIN.bancario)}${c.fin === 'remate' && c.listPrice ? ' · lista ' + money(c.listPrice) : ''}</small></td>
       <td class="celEstado" data-et="Estado">${selAuto(c)}</td>
       <td class="celAcc"><div class="acciones">
@@ -428,9 +431,10 @@
         <label class="campo">Estado${op('state', [['Disponible', 'Disponible'], ['Vendido', 'Vendido'], ['Oculto', 'Oculto (no se ve en el sitio)']], v.state)}</label>
       </div>
       <div style="margin-top:16px"><label class="check"><input type="checkbox" name="nuevo" ${(v.tags || []).includes('nuevo') ? 'checked' : ''}>Recién llegado</label><label class="check"><input type="checkbox" name="demanda" ${(v.tags || []).includes('demanda') ? 'checked' : ''}>Alta demanda</label><label class="check"><input type="checkbox" name="separado" ${v.separado ? 'checked' : ''}>Separado</label></div>
-      <p class="subtitulo">Fotos <small>(hasta 8; la primera es la principal; se reducen solas antes de subir)</small></p>
+      <p class="subtitulo">Fotos y videos <small>(sube todos los que quieras; arrástralos para acomodarlos; la primera foto es la portada)</small></p>
       <div class="fotosEdit" id="fotosEdit"></div>
-      <label class="subir" id="subirFotos">${ico('foto')}<span>Elegir fotos (JPG, PNG o WebP)</span><input name="files" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+      <label class="subir" id="subirFotos">${ico('foto')}<span class="txtSubir">Agregar fotos o videos</span><input name="files" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple></label>
+      <p class="muted xs" id="progresoMedios" aria-live="polite"></p>
       <label class="campo" style="margin-top:16px">Descripción <small>(opcional)</small><textarea name="description" maxlength="1500">${esc(v.description || '')}</textarea></label>
       <p class="error" id="errorAuto" role="alert"></p>
       <div class="botonera"><button class="btn" type="submit">Guardar auto</button><button class="btn btnGhost" type="button" data-cancelar-auto>Cancelar</button></div></form>`;
@@ -439,27 +443,88 @@
     const f = $('#formAuto'); if (!f) return;
     f.elements.files.addEventListener('change', async e => {
       const files = [...e.target.files]; e.target.value = ''; $('#errorAuto').textContent = '';
+      $('#progresoMedios').textContent = files.length > 3 ? 'Preparando…' : '';
       for (const file of files) {
-        if (fotosBorrador.length >= 8) { $('#errorAuto').textContent = 'Máximo 8 fotos por auto.'; break }
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024) { $('#errorAuto').textContent = 'Usa imágenes JPG, PNG o WebP de hasta 15 MB.'; continue }
+        if (['video/mp4', 'video/quicktime', 'video/webm'].includes(file.type)) {
+          if (file.size > VIDEO_MAX) { $('#errorAuto').textContent = `"${file.name}" pesa más de 1 GB; recórtalo o mándalo más ligero.`; continue }
+          fotosBorrador.push({file, url: URL.createObjectURL(file)}); continue;
+        }
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 25 * 1024 * 1024) { $('#errorAuto').textContent = 'Usa fotos JPG, PNG o WebP (hasta 25 MB) o videos MP4/MOV.'; continue }
         try { fotosBorrador.push(await reducir(file)) } catch { $('#errorAuto').textContent = 'No se pudo leer una imagen.' }
       }
+      $('#progresoMedios').textContent = '';
       pintaFotos();
     });
-    $('#fotosEdit').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const i = Number(b.dataset.i); if (b.dataset.act === 'quitar') fotosBorrador.splice(i, 1); else fotosBorrador.unshift(...fotosBorrador.splice(i, 1)); pintaFotos() });
+    $('#fotosEdit').addEventListener('click', e => {
+      const b = e.target.closest('button[data-act]'); if (!b) return; const i = Number(b.dataset.i), a = b.dataset.act;
+      if (a === 'quitar') { const [q] = fotosBorrador.splice(i, 1); if (typeof q === 'object') URL.revokeObjectURL(q.url) }
+      else if (a === 'principal') fotosBorrador.unshift(...fotosBorrador.splice(i, 1));
+      else if (a === 'izq' && i > 0) fotosBorrador.splice(i - 1, 0, ...fotosBorrador.splice(i, 1));
+      else if (a === 'der' && i < fotosBorrador.length - 1) fotosBorrador.splice(i + 1, 0, ...fotosBorrador.splice(i, 1));
+      pintaFotos();
+    });
+    arrastrable($('#fotosEdit'));
     f.addEventListener('submit', guardarAuto);
     pintaFotos();
   }
   function pintaFotos() {
     const box = $('#fotosEdit'); if (!box) return;
-    box.innerHTML = fotosBorrador.length ? fotosBorrador.map((p, i) => `<figure><img src="${esc(src(p))}" alt="Foto ${i + 1}"><figcaption>${i ? `<button type="button" data-act="principal" data-i="${i}">Principal</button>` : '<b>Principal</b>'}<button type="button" data-act="quitar" data-i="${i}">Quitar</button></figcaption></figure>`).join('') : '<p class="muted xs" style="grid-column:1/-1;margin:0">Sin fotos: en el sitio se verá el logo de la marca.</p>';
-    $('#subirFotos').hidden = fotosBorrador.length >= 8;
+    const n = fotosBorrador.length, iPortada = fotosBorrador.findIndex(p => !esVideo(p));
+    box.innerHTML = n ? fotosBorrador.map((p, i) => `<figure data-i="${i}" class="${esVideo(p) ? 'esVideo' : ''}"><span class="numMedio">${i + 1}</span><span class="asa" title="Arrastra para mover" aria-hidden="true">⠿</span>${esVideo(p) ? `<video src="${esc(verMedio(p))}#t=0.5" muted playsinline preload="metadata"></video><span class="marcaVideo">▶ Video</span>` : `<img src="${esc(verMedio(p))}" alt="Foto ${i + 1}" draggable="false">`}<figcaption><button type="button" data-act="izq" data-i="${i}" aria-label="Mover a la izquierda" ${i ? '' : 'disabled'}>‹</button>${i === iPortada ? '<b>Portada</b>' : esVideo(p) ? '' : `<button type="button" data-act="principal" data-i="${i}">Portada</button>`}<button type="button" data-act="quitar" data-i="${i}">Quitar</button><button type="button" data-act="der" data-i="${i}" aria-label="Mover a la derecha" ${i < n - 1 ? '' : 'disabled'}>›</button></figcaption></figure>`).join('') : '<p class="muted xs" style="grid-column:1/-1;margin:0">Sin fotos: en el sitio se verá el logo de la marca.</p>';
+    const fotos = fotosBorrador.filter(p => !esVideo(p)).length;
+    $('#subirFotos .txtSubir').textContent = n ? `Agregar más fotos o videos (llevas ${plural(fotos, 'foto', 'fotos')}${n - fotos ? ' y ' + plural(n - fotos, 'video', 'videos') : ''})` : 'Agregar fotos o videos';
+  }
+  /* Arrastrar para ordenar: funciona con mouse y con el dedo (se agarra cualquier parte de la foto). */
+  function arrastrable(box) {
+    let desde = null, fig = null, sombra = null, dx = 0, dy = 0, timer = null, x0 = 0, y0 = 0;
+    const soltar = () => { clearTimeout(timer); if (sombra) sombra.remove(); fig?.classList.remove('moviendo'); box.classList.remove('ordenando'); desde = fig = sombra = null };
+    const empezar = e => {
+      const r = fig.getBoundingClientRect(); dx = e.clientX - r.left; dy = e.clientY - r.top;
+      sombra = fig.cloneNode(true); sombra.classList.add('sombraArrastre'); Object.assign(sombra.style, {width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px'});
+      document.body.appendChild(sombra); fig.classList.add('moviendo'); box.classList.add('ordenando');
+    };
+    box.addEventListener('pointerdown', e => {
+      const f = e.target.closest('figure[data-i]'); if (!f || e.target.closest('button') || e.button > 0) return;
+      fig = f; desde = Number(f.dataset.i); x0 = e.clientX; y0 = e.clientY;
+      if (e.pointerType === 'mouse' || e.target.closest('.asa')) { e.preventDefault(); empezar(e) }
+      else timer = setTimeout(() => { if (fig) { empezar({clientX: x0, clientY: y0}); navigator.vibrate?.(20) } }, 250);
+      box.setPointerCapture?.(e.pointerId);
+    });
+    box.addEventListener('pointermove', e => {
+      if (fig && !sombra) { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 8) { clearTimeout(timer); fig = null } return }
+      if (!sombra) return; e.preventDefault();
+      sombra.style.left = e.clientX - dx + 'px'; sombra.style.top = e.clientY - dy + 'px';
+      sombra.hidden = true; const bajo = document.elementFromPoint(e.clientX, e.clientY)?.closest('#fotosEdit figure[data-i]'); sombra.hidden = false;
+      if (bajo && bajo !== fig) { const a = Number(bajo.dataset.i); fotosBorrador.splice(a, 0, ...fotosBorrador.splice(desde, 1)); desde = a; pintaFotos(); fig = box.querySelector(`figure[data-i="${a}"]`); fig.classList.add('moviendo') }
+    });
+    box.addEventListener('touchmove', e => { if (sombra) e.preventDefault() }, {passive: false});
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => box.addEventListener(t, soltar));
+  }
+  const VIDEO_MAX = 1024 * 1024 * 1024, PARTE = 20 * 1024 * 1024;
+  /* Sube un video por partes de 20 MB, con avance en pantalla. */
+  async function subirVideo(v, etiqueta) {
+    const msg = t => { const el = $('#progresoMedios'); if (el) el.textContent = t };
+    const ini = await api('admin/videos/inicio?type=' + encodeURIComponent(v.file.type), {method: 'POST'});
+    if (!ini.ok) throw new Error(ini.data.error || 'No se pudo empezar a subir el video.');
+    const {key, uploadId} = ini.data, q = `key=${encodeURIComponent(key)}&uploadId=${encodeURIComponent(uploadId)}`, parts = [], total = Math.ceil(v.file.size / PARTE);
+    try {
+      for (let n = 1; n <= total; n++) {
+        msg(`${etiqueta}: ${Math.round((n - 1) / total * 100)} %`);
+        let r; for (let intento = 0; intento < 3; intento++) { r = await api(`admin/videos/parte?${q}&n=${n}`, {method: 'POST', raw: v.file.slice((n - 1) * PARTE, n * PARTE)}); if (r.ok) break }
+        if (!r.ok) throw new Error(r.data.error || 'Se cortó la subida del video. Revisa tu internet e inténtalo otra vez.');
+        parts.push(r.data);
+      }
+      const fin = await api('admin/videos/fin?' + q, {method: 'POST', body: {parts}});
+      if (!fin.ok) throw new Error(fin.data.error || 'No se pudo terminar de subir el video.');
+      msg(`${etiqueta}: listo`); URL.revokeObjectURL(v.url); return fin.data.path;
+    } catch (x) { api('admin/videos/cancelar?' + q, {method: 'POST'}); throw x }
   }
   /* Igual que el panel anterior (admin.js): máximo 1280 px de ancho, JPEG al 78 %. */
   function reducir(file) {
     return new Promise((res, rej) => { const img = new Image(), url = URL.createObjectURL(file); img.onload = () => { const s = Math.min(1, 1280 / img.width), cv = document.createElement('canvas'); cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url); res(cv.toDataURL('image/jpeg', 0.78)) }; img.onerror = () => { URL.revokeObjectURL(url); rej() }; img.src = url });
   }
   async function subirFoto(p) {
+    if (typeof p === 'object') return subirVideo(p, 'Subiendo video');
     if (!String(p).startsWith('data:')) return p;
     const blob = await (await fetch(p)).blob(), r = await api('admin/photos', {method: 'POST', raw: blob});
     if (!r.ok) throw new Error(r.data.error || 'No se pudo subir una foto.');
@@ -476,8 +541,10 @@
     if (!(car.price > 0)) return err.textContent = 'Escribe un precio válido.';
     if (car.fin === 'remate' && !(car.listPrice > car.price)) return err.textContent = 'Para remate, escribe el precio de lista (mayor al precio de remate).';
     const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Guardando…'; err.textContent = '';
-    try { car.photos = []; for (const p of fotosBorrador) car.photos.push(await subirFoto(p)); fotosBorrador = [...car.photos] }
-    catch (x) { b.disabled = false; b.textContent = 'Guardar auto'; return err.textContent = x.message }
+    const pend = fotosBorrador.filter(p => typeof p === 'object' || String(p).startsWith('data:')).length; let k = 0;
+    try { for (const [i, p] of fotosBorrador.entries()) { if (typeof p === 'object' || String(p).startsWith('data:')) { k++; b.textContent = `Subiendo ${k} de ${pend}…`; fotosBorrador[i] = typeof p === 'object' ? await subirVideo(p, `Video ${k} de ${pend}`) : await subirFoto(p) } } car.photos = [...fotosBorrador]; pintaFotos() }
+    catch (x) { b.disabled = false; b.textContent = 'Guardar auto'; pintaFotos(); return err.textContent = x.message + ' Lo que ya se subió se queda; dale Guardar otra vez para seguir.' }
+    $('#progresoMedios').textContent = '';
     const r = await api('admin/vehicles/' + encodeURIComponent(id), {method: 'PUT', body: car});
     b.disabled = false; b.textContent = 'Guardar auto';
     if (!r.ok) return err.textContent = r.data.error || 'No se pudo guardar.';

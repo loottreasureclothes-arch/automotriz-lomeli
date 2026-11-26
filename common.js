@@ -102,14 +102,16 @@ window.L = (() => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#eef0f3"/><text x="320" y="225" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="64" font-weight="900" fill="#9aa1ab">${esc(String(c.marca || '').toUpperCase())}</text></svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  const okPhoto = p => /^(assets\/(catalogo\/)?[\w.-]+\.(webp|png|jpe?g)|fotos\/(catalogo|vehicles)\/[\w.-]+\.(webp|png|jpe?g)|data:image\/(jpeg|png|webp);base64,)/.test(p || '');
+  const okPhoto = p => /^(assets\/(catalogo\/)?[\w.-]+\.(webp|png|jpe?g)|fotos\/(catalogo|vehicles)\/[\w.-]+\.(webp|png|jpe?g|mp4|mov|webm)|data:image\/(jpeg|png|webp);base64,)/.test(p || '');
+  const isVideo = p => /\.(mp4|mov|webm)$/i.test(p || '');
   /* Fotos guardadas en el servidor (fotos/... y api/admin/archivo/...) se piden a la API */
   const src = p => /^(fotos|api)\//.test(p || '') ? apiUrl(p) : p;
   function photos(c) {
-    const real = (c.photos || []).filter(okPhoto).map(p => ({src: src(p), real: true}));
+    const real = (c.photos || []).filter(okPhoto).map(p => ({src: src(p), real: true, video: isVideo(p)}));
     return real.length ? real : [{src: placeholder(c), real: false}];
   }
-  const cover = c => photos(c)[0];
+  /* Portada: la primera FOTO (si el auto solo tiene videos, el logo de la marca). */
+  const cover = c => photos(c).find(p => !p.video) || {src: placeholder(c), real: false};
 
   /* Formas de pago de cada auto (catálogo de WhatsApp): crédito bancario, autofinanciamiento o remate de contado. */
   function plan(c) {

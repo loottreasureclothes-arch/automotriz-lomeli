@@ -620,3 +620,12 @@ label small{font-weight:400}
 
 /* Campo trampa para robots (anti-spam): invisible para las personas */
 .hpField{position:absolute!important;left:-10000px!important;width:1px;height:1px;opacity:0;pointer-events:none}
+
+/* Videos en la galería del auto */
+#gVideo{object-fit:contain;background:#000}
+#gVideo[hidden],#gMain[hidden]{display:none}
+.thumbs button{position:relative}
+.thumbs video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#111;pointer-events:none}
+.thumbs .isVideo::after{content:"▶";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:18px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.gallery:has(#gVideo:not([hidden])) .gCount{top:12px;bottom:auto}
+.gallery:has(#gVideo:not([hidden])) .gNav{top:40%}
