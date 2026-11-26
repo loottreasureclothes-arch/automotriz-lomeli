@@ -2,6 +2,11 @@
 # Para publicar hay que crear la base D1 y el bucket R2 reales y poner aquí su database_id (ver README).
 name = "lomeli-api"
 main = "src/index.js"
+workers_dev = true
+routes = [
+  { pattern = "automotrizlomeliags.com", custom_domain = true },
+  { pattern = "www.automotrizlomeliags.com", custom_domain = true }
+]
 compatibility_date = "2025-06-01"
 
 # El mismo Worker sirve el sitio (carpeta raíz del repo). Lo que no se publica está en ../.assetsignore
