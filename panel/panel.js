@@ -172,6 +172,37 @@
     verEntrar('Cerraste sesión.');
   }
   document.addEventListener('click', e => { if (e.target.closest('[data-salir]')) salir() });
+  /* Cambiar mi contraseña (cualquier usuario): ventana con la actual, la nueva y repetirla. */
+  document.addEventListener('click', e => { if (e.target.closest('[data-mi-clave]')) abrirMiClave() });
+  function abrirMiClave() {
+    let d = $('#miClave');
+    if (!d) {
+      document.body.insertAdjacentHTML('beforeend', `<dialog id="miClave" class="miClave"><form method="dialog" novalidate><h2>Cambiar mi contraseña</h2>
+        <label class="campo">Contraseña actual<input name="actual" type="password" autocomplete="current-password" required></label>
+        <label class="campo">Contraseña nueva <small>(mínimo 8)</small><input name="nueva" type="password" autocomplete="new-password" required></label>
+        <label class="campo">Repite la nueva<input name="nueva2" type="password" autocomplete="new-password" required></label>
+        <label class="check"><input type="checkbox" name="ver">Mostrar contraseñas</label>
+        <p class="error" role="alert"></p>
+        <div class="botonera"><button class="btn" value="guardar">Guardar</button><button class="btn btnGhost" type="button" data-cerrar>Cancelar</button></div></form></dialog>`);
+      d = $('#miClave'); const f = d.querySelector('form'), err = d.querySelector('.error');
+      d.querySelector('[data-cerrar]').onclick = () => d.close();
+      f.elements.ver.onchange = e => ['actual', 'nueva', 'nueva2'].forEach(n => f.elements[n].type = e.target.checked ? 'text' : 'password');
+      f.addEventListener('submit', async e => {
+        e.preventDefault(); err.textContent = '';
+        const actual = f.elements.actual.value, nueva = f.elements.nueva.value;
+        if (!actual) return err.textContent = 'Escribe tu contraseña actual.';
+        if (nueva.length < 8) return err.textContent = 'La contraseña nueva debe tener al menos 8 caracteres.';
+        if (nueva !== f.elements.nueva2.value) return err.textContent = 'Las contraseñas nuevas no coinciden.';
+        const b = f.querySelector('[value=guardar]'); b.disabled = true; b.textContent = 'Guardando…';
+        const r = await api('admin/mi-clave', {method: 'POST', body: {actual, nueva}});
+        b.disabled = false; b.textContent = 'Guardar';
+        if (!r.ok) return err.textContent = r.data.error || 'No se pudo cambiar.';
+        d.close(); aviso('Contraseña cambiada. Úsala la próxima vez que entres.');
+      });
+    }
+    const f = d.querySelector('form'); f.reset(); d.querySelector('.error').textContent = ''; ['actual', 'nueva', 'nueva2'].forEach(n => f.elements[n].type = 'password');
+    d.showModal(); f.elements.actual.focus();
+  }
 
   /* ---------- datos ---------- */
   async function cargar() {
@@ -376,7 +407,7 @@
       </div>
       <section class="menuCel" aria-label="Todas las pantallas"><h2>Todas las pantallas</h2>
         ${secciones().map(s => `<div><div class="navCab"><i></i><span>${esc(s.titulo)}</span></div><div class="menuCelRejilla">${s.items.map(([k, l]) => `<a href="#${k}">${ico(k)}<span>${esc(l)}</span></a>`).join('')}</div></div>`).join('')}
-        <div><div class="navCab"><i></i><span>Cuenta</span></div><div class="menuCelRejilla"><a href="../index.html" target="_blank" rel="noopener">${ico('web')}<span>Ver el sitio</span></a><button type="button" data-salir>${ico('salir')}<span>Cerrar sesión (${esc(yo.name || usuario)})</span></button></div></div>
+        <div><div class="navCab"><i></i><span>Cuenta</span></div><div class="menuCelRejilla"><a href="../index.html" target="_blank" rel="noopener">${ico('web')}<span>Ver el sitio</span></a><button type="button" data-mi-clave>${ico('llave')}<span>Cambiar mi contraseña</span></button><button type="button" data-salir>${ico('salir')}<span>Cerrar sesión (${esc(yo.name || usuario)})</span></button></div></div>
       </section>
     </div>`;
   }

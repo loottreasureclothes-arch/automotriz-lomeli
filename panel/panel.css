@@ -532,3 +532,12 @@ a.chico:hover{border-color:color-mix(in srgb,var(--zona) 40%,var(--line))}
 .fotosEdit figcaption > button[data-act=der]{grid-column:3;grid-row:1}
 .fotosEdit figcaption > button[data-act=quitar]{grid-column:1/-1}
 .fotosEdit figcaption > button[data-act=izq],.fotosEdit figcaption > button[data-act=der]{padding:4px 0}
+
+/* Cambiar mi contraseña */
+.miClaveBtn{display:flex;align-items:center;gap:8px;width:100%;margin:8px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13px;font-weight:600;cursor:pointer;color:inherit}
+.miClaveBtn svg{width:15px;height:15px}
+.miClave{border:0;border-radius:16px;padding:0;width:min(420px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.miClave::backdrop{background:rgba(0,0,0,.45)}
+.miClave form{display:grid;gap:12px;padding:22px}
+.miClave h2{margin:0 0 4px;font-size:20px}
+.miClave .botonera{display:flex;gap:10px}

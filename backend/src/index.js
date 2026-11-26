@@ -151,6 +151,19 @@ async function listUsers(env) {
   return json({users: results});
 }
 const getUser = (env, id) => env.DB.prepare(`SELECT ${USER_COLS} FROM users u WHERE u.id = ?`).bind(now(), id).first();
+/* Cada quien cambia SU contraseña: pide la actual; cierra sus otras sesiones y deja abierta la de este navegador. */
+async function changeOwnPassword(req, env, me) {
+  const ip = ipOf(req);
+  if (await tooMany(env, ip, 'login-fail', 5, 15 * 60_000)) throw new HttpError(429, 'Demasiados intentos. Espera 15 minutos e intenta de nuevo.');
+  const b = await body(req, 2000), actual = String(b.actual || '').slice(0, 200), nueva = b.nueva;
+  const u = await env.DB.prepare('SELECT pass_hash FROM users WHERE id = ?').bind(me.id).first();
+  if (!u || !(await checkPassword(actual, u.pass_hash))) { await hit(env, ip, 'login-fail'); bad('La contraseña actual no es correcta.') }
+  checkNewPassword(nueva);
+  if (nueva === actual) bad('La contraseña nueva debe ser distinta a la actual.');
+  await env.DB.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').bind(await hashPassword(nueva), me.id).run();
+  await killSessions(env, me.id, await sha256(cookieValue(req)));
+  return json({ok: true});
+}
 const killSessions = (env, id, keepHash = '') => env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(id, keepHash).run();
 async function activeAdmins(env) { return (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'activo'").first()).n }
 /* Nadie se puede quitar a sí mismo ni dejar el panel sin administrador activo. */
@@ -460,6 +473,7 @@ async function route(req, env) {
   if (path.startsWith('/api/admin/')) {
     const user = await requireUser(req, env);
     if (path === '/api/admin/me') return json(userOut(user));
+    if (path === '/api/admin/mi-clave' && m === 'POST') return changeOwnPassword(req, env, user);
     /* Usuarios: solo administradores (los empleados usan todo lo demás). */
     if ((x = path.match(/^\/api\/admin\/usuarios(?:\/(\d+))?$/))) {
       if (user.role !== 'admin') throw new HttpError(403, 'Solo el administrador puede ver y cambiar usuarios.');
