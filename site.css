@@ -629,3 +629,11 @@ label small{font-weight:400}
 .thumbs .isVideo::after{content:"▶";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:18px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
 .gallery:has(#gVideo:not([hidden])) .gCount{top:12px;bottom:auto}
 .gallery:has(#gVideo:not([hidden])) .gNav{top:40%}
+
+/* Botones de Google y Facebook con sus logotipos oficiales */
+.providerButton.provGoogle,.providerButton.provFacebook{position:relative;justify-content:center;gap:12px;min-height:52px;padding:12px 18px;border-radius:10px;font-size:15px;font-weight:600;font-family:Roboto,Arial,Helvetica,sans-serif;letter-spacing:.1px;cursor:pointer}
+.providerButton.provGoogle{background:#fff;color:#1f1f1f;border:1px solid #747775}
+.providerButton.provGoogle:hover{background:#f6f8fc}
+.providerButton.provFacebook{background:#1877F2;color:#fff;border:1px solid #1877F2}
+.providerButton.provFacebook:hover{background:#166fe5}
+.providerButton .provLogo{width:22px;height:22px;flex-shrink:0}
