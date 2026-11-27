@@ -1,13 +1,13 @@
 /* Solicitud de crédito en línea: 7 pasos numerados y editables + envío con folio.
    El borrador vive en este navegador; al enviar, la solicitud va al servidor (backend/, lomeli-api) que da el folio y la ve el panel.
    El cliente conserva una copia local para verla en Mi cuenta. Sin servidor se guarda solo en el navegador, como antes.
-   Pendiente: avisar al equipo por correo cuando llegue una solicitud y subir los documentos. */
+   Pendiente: subir los documentos. */
 window.LomeliPortal = (() => {
   const q = s => document.querySelector(s), qa = (s, r = document) => [...r.querySelectorAll(s)];
   const {esc, money, D} = L, KEY = 'lomeli-credito-v3';
   const STEPS = ['Auto y financiamiento', 'Datos personales', 'Datos laborales', 'Historial complementario', 'Referencias', 'Declaraciones', 'Revisa tu solicitud'];
   const STATUS = ['Recibida', 'En revisión', 'Enviada al banco', 'Aprobada', 'Rechazada'];
-  const AUTO_TERMS = [3, 6, 9, 12];
+  const AUTO_TERMS = L.AUTO_TERMS, CV = D.convenios, HKEY = 'lomeli-historial-v1';
   const OPT = {
     civil: ['Soltero(a)', 'Casado(a)', 'Unión libre', 'Divorciado(a)', 'Viudo(a)'],
     genero: ['Femenino', 'Masculino', 'Prefiero no decir'],
@@ -29,7 +29,7 @@ window.LomeliPortal = (() => {
     'Autorizo a Automotriz Lomelí a presentar mi solicitud ante los bancos o financieras que considere adecuados para conseguirme un crédito.',
     'Sé que el banco o la financiera revisará mi historial crediticio para decidir sobre mi solicitud.',
     'Acepto que Automotriz Lomelí me llame, me escriba por WhatsApp o me mande correos para dar seguimiento a este trámite.',
-    'Leí el Aviso de Privacidad de Automotriz Lomelí y estoy de acuerdo con el uso de mis datos para este trámite.',
+    'Leí el Aviso de Privacidad y los Términos y condiciones de Automotriz Lomelí y estoy de acuerdo con el uso de mis datos para este trámite.',
     'Entiendo que enviar esta solicitud no significa que mi crédito esté aprobado; la decisión final es del banco o de la financiera.',
     'Soy mayor de edad y tengo capacidad legal para pedir este crédito.'
   ];
@@ -37,21 +37,30 @@ window.LomeliPortal = (() => {
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d?.version === 3) { draft = d.draft || null; requests = Array.isArray(d.requests) ? d.requests : [] } } catch {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify({version: 3, draft, requests})); return true } catch { msg('No se pudo guardar. El almacenamiento del navegador está lleno.'); return false } }
 
-  /* Cálculo del plan */
+  /* Cálculo del plan.
+     Crédito bancario: bancos que aplican al historial del cliente y al auto (data.js → credito.bancos), tasa 15% anual.
+     Convenios Lomelí: 70% de enganche, hasta 12 meses, 3% mensual (data.js → convenios). */
+  const r1 = n => Math.round(n * 10) / 10;
+  const bankOpts = (d, c) => L.banksFor(c, d.hist, d.proof !== false);
   function quote(d) {
     const c = L.find(d.carId); if (!c) return null;
-    const pl = L.plan(c), mode = d.mode === 'bancario' && pl.bank ? 'bancario' : 'autofin';
-    /* Enganche: Mínimo (0% bancario / 70% autofinanciamiento) · Recomendado (20%, solo bancario) · Otra cantidad */
-    const base = mode === 'bancario' ? c.price : pl.list, minPct = mode === 'bancario' ? 0 : 70, maxPct = mode === 'bancario' ? 80 : 95;
-    const opt = d.eng === 'rec' && mode === 'bancario' ? 'rec' : d.eng === 'otra' ? 'otra' : 'min';
-    const pct = opt === 'rec' ? 20 : opt === 'otra' ? Math.min(maxPct, Math.max(minPct, (Number(d.engAmount) || 0) / base * 100)) : minPct;
-    const r1 = n => Math.round(n * 10) / 10;
-    if (mode === 'bancario') { const months = L.BANK_TERMS.includes(+d.months) ? +d.months : 60, v = lomeliPayment(c.price, pct, months); return {...v, percent: r1(pct), eng: opt, mode, carId: c.id, carName: L.fullName(c), price: c.price, minDown: 0, maxDown: base * maxPct / 100} }
-    const months = AUTO_TERMS.includes(+d.months) ? +d.months : 12, down = base * pct / 100;
-    return {mode, eng: opt, carId: c.id, carName: L.fullName(c), price: base, percent: r1(pct), down, principal: base - down, months, payment: (base - down) / months, remate: pl.remate, minDown: base * minPct / 100, maxDown: base * maxPct / 100};
+    const pl = L.plan(c), mode = d.mode === 'bancario' && pl.bank ? 'bancario' : 'autofin', carName = L.fullName(c);
+    if (mode === 'bancario') {
+      const opts = d.hist ? bankOpts(d, c) : [], o = opts.find(x => x.bank === d.bank) || opts[0];
+      if (!o) return {mode, noBank: true, hist: d.hist || '', carId: c.id, carName, price: c.price, terms: L.BANK_TERMS};
+      const maxPct = L.MAX_PCT, opt = d.eng === 'rec' && o.minPct < 20 ? 'rec' : d.eng === 'otra' ? 'otra' : 'min';
+      const pct = opt === 'rec' ? 20 : opt === 'otra' ? Math.min(maxPct, Math.max(o.minPct, (Number(d.engAmount) || 0) / c.price * 100)) : o.minPct;
+      const months = o.terms.includes(+d.months) ? +d.months : o.maxMonths, v = lomeliPayment(c.price, pct, months, D.credito.tasaAnual);
+      return {...v, percent: r1(pct), eng: opt, mode, bank: o.bank, hist: d.hist, proof: d.proof !== false, terms: o.terms, rate: D.credito.tasaAnual + '% anual', carId: c.id, carName, price: c.price, minPct: o.minPct, minDown: o.minDown, maxDown: c.price * maxPct / 100};
+    }
+    /* Convenios Lomelí: Mínimo (70%) u Otra cantidad (hasta 95%) */
+    const base = pl.list, minPct = CV.enganche, maxPct = 95, opt = d.eng === 'otra' ? 'otra' : 'min';
+    const pct = opt === 'otra' ? Math.min(maxPct, Math.max(minPct, (Number(d.engAmount) || 0) / base * 100)) : minPct;
+    const months = AUTO_TERMS.includes(+d.months) ? +d.months : L.AUTO_MAX, v = lomeliPayment(base, pct, months, CV.tasaMensual * 12);
+    return {...v, mode, eng: opt, carId: c.id, carName, price: base, percent: r1(pct), terms: AUTO_TERMS, rate: CV.tasaMensual + '% mensual sobre saldo', remate: pl.remate, minPct, minDown: base * minPct / 100, maxDown: base * maxPct / 100};
   }
-  const minDownOf = c => { const pl = L.plan(c); return pl.bank ? 0 : pl.autoDown };
-  const modeName = m => m === 'bancario' ? 'Crédito bancario' : 'Autofinanciamiento Lomelí';
+  const minDownOf = c => { const pl = L.plan(c); if (!pl.bank) return pl.autoDown; const o = L.banksFor(c, draft?.hist, draft?.proof !== false); return o.length ? Math.min(...o.map(x => x.minDown)) : pl.autoDown };
+  const modeName = m => m === 'bancario' ? 'Crédito bancario' : CV.nombre;
   const get = (o, path) => path.split('.').reduce((a, k) => a?.[k], o);
   const set = (o, path, v) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((a, k) => a[k] ??= {}, o)[last] = v };
   const fullName = p => [p.nombre, p.paterno, p.materno].filter(Boolean).join(' ');
@@ -82,7 +91,7 @@ window.LomeliPortal = (() => {
    <fieldset data-step="2" hidden>${chips('w.fiscal', 'Clasificación fiscal', OPT.fiscal)}<div class="formGrid">${input('w.empresa', 'Nombre de la empresa o negocio', 'maxlength="100" placeholder="Ej. Comercializadora del Centro"')}${input('w.tel', 'Teléfono de la empresa (10 dígitos)', 'type="tel" inputmode="numeric" maxlength="10"')}${input('w.jefe', 'Jefe inmediato <small>(opcional)</small>', 'maxlength="100" placeholder="Nombre completo"')}${input('w.web', 'Sitio web <small>(opcional)</small>', 'maxlength="100" placeholder="www.empresa.com"')}</div>${input('w.dir', 'Dirección de la empresa', 'maxlength="160" placeholder="Calle, número, colonia, ciudad, estado"')}<div class="formGrid">${input('w.sector', 'Sector o industria', 'maxlength="60" placeholder="Ej. Automotriz, Comercio, Salud"')}${input('w.puesto', 'Puesto', 'maxlength="80" placeholder="Ej. Supervisor, Analista"')}${select('w.antig', 'Antigüedad en el puesto', OPT.antig)}${input('w.ingreso', 'Ingreso mensual bruto (antes de impuestos)', 'type="number" inputmode="numeric" min="1" max="10000000" placeholder="25000"')}</div></fieldset>
    <fieldset data-step="3" hidden><p class="subtle">Unos datos más para completar tu perfil.</p>${chips('h.tiempo', 'Tiempo viviendo en tu domicilio actual', OPT.tiempo)}${chips('h.vivienda', 'Tipo de vivienda', OPT.vivienda)}${chips('h.dependientes', 'Dependientes económicos', OPT.dependientes, 'Personas que dependen de tu ingreso.')}${chips('h.estudios', 'Último grado de estudios terminado', OPT.estudios)}</fieldset>
    <fieldset data-step="4" hidden><p class="subtle">Tres personas que te conozcan y que no vivan contigo. Solo las contactamos si hace falta para tu trámite.</p>${ref('lab', 'Referencia laboral', 'rel', 'Relación', OPT.relLab)}${ref('ami', 'Referencia de amistad', 'rel', 'Relación', OPT.relAmi)}${ref('fam', 'Referencia familiar', 'rel', 'Parentesco', OPT.parentesco)}</fieldset>
-   <fieldset data-step="5" hidden><p>Antes de enviar, lee y acepta lo siguiente:</p><ol class="clauses">${CLAUSES.map((t, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(t).replace('Aviso de Privacidad', '<a href="privacidad.html" target="_blank">Aviso de Privacidad</a>')}</span></li>`).join('')}</ol><label class="checkLabel" data-field="decl.terms"><input type="checkbox" name="decl.terms"> <span>Leí y acepto las declaraciones anteriores y el <a href="privacidad.html" target="_blank">aviso de privacidad</a>.</span></label>${fe}<label class="checkLabel"><input type="checkbox" name="decl.encuestas"> <span>Opcional: acepto que Automotriz Lomelí me contacte por correo, SMS o WhatsApp con encuestas breves para mejorar el servicio.</span></label><div class="signBox" data-field="firma"><h4>Firma tu solicitud</h4><p class="subtle">Tu firma confirma las declaraciones. Procura que se parezca a la de tu identificación oficial.</p><p class="subtle">Llenar esta solicitud no consulta tu buró de crédito; el banco o la financiera lo consulta cuando evalúa tu solicitud.</p><div class="signPad"><canvas id="signCanvas" aria-label="Recuadro para dibujar tu firma con el dedo o el mouse"></canvas><span class="signHint" id="signHint">Dibuja tu firma aquí</span></div><div class="signTools"><span id="signState" class="tag">Pendiente</span><button type="button" id="signClear">Borrar firma</button></div>${fe}</div></fieldset>
+   <fieldset data-step="5" hidden><p>Antes de enviar, lee y acepta lo siguiente:</p><ol class="clauses">${CLAUSES.map((t, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(t).replace('Aviso de Privacidad', '<a href="privacidad.html" target="_blank">Aviso de Privacidad</a>').replace('Términos y condiciones', '<a href="terminos.html" target="_blank">Términos y condiciones</a>')}</span></li>`).join('')}</ol><label class="checkLabel" data-field="decl.terms"><input type="checkbox" name="decl.terms"> <span>Leí y acepto las declaraciones anteriores, los <a href="terminos.html" target="_blank">términos y condiciones</a> y el <a href="privacidad.html" target="_blank">aviso de privacidad</a>.</span></label>${fe}<label class="checkLabel"><input type="checkbox" name="decl.encuestas"> <span>Opcional: acepto que Automotriz Lomelí me contacte por correo, SMS o WhatsApp con encuestas breves para mejorar el servicio.</span></label><div class="signBox" data-field="firma"><h4>Firma tu solicitud</h4><p class="subtle">Tu firma confirma las declaraciones. Procura que se parezca a la de tu identificación oficial. Es una constancia de que aceptas lo que declaras; no es una firma electrónica avanzada (e.firma del SAT).</p><p class="subtle">Llenar esta solicitud no consulta tu buró de crédito; el banco o la financiera lo consulta cuando evalúa tu solicitud.</p><div class="signPad"><canvas id="signCanvas" aria-label="Recuadro para dibujar tu firma con el dedo o el mouse"></canvas><span class="signHint" id="signHint">Dibuja tu firma aquí</span></div><div class="signTools"><span id="signState" class="tag">Pendiente</span><button type="button" id="signClear">Borrar firma</button></div>${fe}</div></fieldset>
    <fieldset data-step="6" hidden><div id="reviewBox"></div></fieldset>
    <p id="applicationMessage" role="status" aria-live="polite"></p>
    <input class="hpField" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><div class="applicationActions"><button type="button" id="saveDraft">Guardar y salir</button><div><button type="button" id="previousStep">Anterior</button><button type="submit" class="btn" id="nextStep">Siguiente</button></div></div>
@@ -93,38 +102,48 @@ window.LomeliPortal = (() => {
   const form = q('#applicationForm');
   function msg(s) { q('#applicationMessage').textContent = s || '' }
 
-  /* Paso 1: auto (con filtro por enganche disponible), tipo de financiamiento, enganche y plazo */
+  /* Paso 1: auto (con filtro por enganche disponible), tipo de financiamiento, historial y banco, enganche y plazo */
   function drawCar() {
     const all = L.publicCars().filter(c => c.state === 'Disponible'), lim = +draft.engFilter || 0;
     const cars = all.filter(c => !lim || minDownOf(c) <= lim || c.id === draft.carId);
     const c = L.find(draft.carId), pl = c ? L.plan(c) : null;
     if (pl && !pl.bank) draft.mode = 'autofin';
-    const v = quote(draft), bank = draft.mode === 'bancario', terms = bank ? L.BANK_TERMS : AUTO_TERMS;
+    const v = quote(draft), bank = draft.mode === 'bancario';
     if (!v) { q('#stepCar').innerHTML = '<p>No hay autos disponibles.</p>'; return }
-    draft.months = v.months;
-    const at = m => quote({...draft, months: m}).payment;
-    q('#stepCar').innerHTML = `<p class="subtle">Filtra por el enganche que tienes disponible: es lo que más mueve la mensualidad.</p><div class="chipRow" role="group" aria-label="Enganche disponible">${ENG_FILTERS.map(x => `<button type="button" class="engChip" data-engf="${x}" aria-pressed="${x === lim}">${x ? 'Hasta ' + money(x) : 'Cualquier enganche'} (${all.filter(k => !x || minDownOf(k) <= x).length})</button>`).join('')}</div>
+    if (!v.noBank) { draft.months = v.months; if (bank) draft.bank = v.bank }
+    const terms = v.terms, at = m => quote({...draft, months: m}).payment;
+    const opts = bank && draft.hist ? bankOpts(draft, c) : [], askProof = bank && draft.hist && L.banksFor(c, draft.hist).some(o => o.proof);
+    const head = `<p class="subtle">Filtra por el enganche que tienes disponible: es lo que más mueve la mensualidad.</p><div class="chipRow" role="group" aria-label="Enganche disponible">${ENG_FILTERS.map(x => `<button type="button" class="engChip" data-engf="${x}" aria-pressed="${x === lim}">${x ? 'Hasta ' + money(x) : 'Cualquier enganche'} (${all.filter(k => !x || minDownOf(k) <= x).length})</button>`).join('')}</div>
      <label data-field="carId">Auto<select name="carId">${cars.map(x => `<option value="${esc(x.id)}" ${x.id === draft.carId ? 'selected' : ''}>${esc(L.fullName(x))} · ${money(x.price)} · enganche desde ${money(minDownOf(x))}</option>`).join('')}</select></label>
-     <fieldset class="btnGroup"><legend>Tipo de financiamiento</legend><div class="choiceGrid">${pl?.bank ? `<label class="choice"><input type="radio" name="mode" value="bancario" ${bank ? 'checked' : ''}><span><strong>Crédito bancario</strong><small>${esc(D.terms.bank)}</small></span></label>` : ''}<label class="choice"><input type="radio" name="mode" value="autofin" ${!bank ? 'checked' : ''}><span><strong>Autofinanciamiento Lomelí</strong><small>${esc(D.terms.autofin)}</small></span></label></div>${pl && !pl.bank ? `<p class="subtle">${pl.remate ? 'Este auto es de remate: el precio de remate es solo de contado; el autofinanciamiento aplica sobre el precio de lista.' : 'Este auto solo tiene autofinanciamiento.'}</p>` : ''}</fieldset>
+     <fieldset class="btnGroup"><legend>Tipo de financiamiento</legend><div class="choiceGrid">${pl?.bank ? `<label class="choice"><input type="radio" name="mode" value="bancario" ${bank ? 'checked' : ''}><span><strong>Crédito bancario</strong><small>Te mostramos los bancos que aplican a tu historial de crédito y a este auto.</small></span></label>` : ''}<label class="choice"><input type="radio" name="mode" value="autofin" ${!bank ? 'checked' : ''}><span><strong>${esc(CV.nombre)}</strong><small>${esc(D.terms.autofin)}</small></span></label></div>${pl && !pl.bank ? `<p class="subtle">${pl.remate ? `Este auto es de remate: el precio de remate es solo de contado; ${esc(CV.nombre)} aplica sobre el precio de lista.` : `Este auto solo tiene ${esc(CV.nombre)}.`}</p>` : ''}</fieldset>
+     ${bank ? `<fieldset class="btnGroup" data-field="hist"><legend>Tu historial de crédito</legend><div class="chipRow">${D.credito.historiales.map(h => `<label class="chipChoice"><input type="radio" name="hist" value="${h.id}" ${draft.hist === h.id ? 'checked' : ''}><span>${esc(h.label)}</span></label>`).join('')}</div>${draft.hist ? `<p class="subtle">${esc(L.historial(draft.hist)?.help || '')}</p>` : ''}<small class="fieldError" role="alert"></small></fieldset>
+      ${askProof ? `<label class="checkLabel"><input type="checkbox" name="proof" ${draft.proof !== false ? 'checked' : ''}> <span>Puedo comprobar mis ingresos (${esc(D.credito.comprobantes)})</span></label>` : ''}
+      ${draft.hist ? (opts.length ? `<fieldset class="btnGroup" data-field="bank"><legend>Banco <small>· ${opts.length === 1 ? 'el que aplica' : 'los que aplican'} a tu historial y a este auto</small></legend><div class="choiceGrid">${opts.map(o => `<label class="choice"><input type="radio" name="bankPick" value="${esc(o.bank)}" ${o.bank === v.bank ? 'checked' : ''}><span><strong>${esc(o.bank)}</strong><small>Enganche mínimo ${o.minPct}% (${money(o.minDown)})${o.noProof ? ' sin comprobar ingresos' : ''} · hasta ${o.maxMonths} meses${o.montoMax ? ` · financia hasta ${money(o.montoMax)}` : ''}</small></span></label>`).join('')}</div></fieldset>`
+        : `<div class="demoNotice compact" data-field="bank"><strong>Con ese historial ningún banco aplica para este auto.</strong> Puedes elegir ${esc(CV.nombre)} (${CV.enganche}% de enganche y el resto hasta en ${L.AUTO_MAX} meses, solo con domicilio en Aguascalientes) o escribirnos para ver otras opciones.<small class="fieldError" role="alert"></small></div><div class="actions"><button type="button" class="btn" data-goconv>Elegir ${esc(CV.nombre)}</button><a class="btn waBtn" target="_blank" rel="noopener" href="${esc(L.wa(`Hola, quiero el ${v.carName} a crédito y quiero saber qué opciones tengo.`))}">${L.waIcon} WhatsApp</a></div>`) : ''}` : ''}`;
+    if (v.noBank) { q('#stepCar').innerHTML = head; return }
+    q('#stepCar').innerHTML = head + `
      <h4 class="subHead">Tu financiamiento</h4><p class="subtle">Elige tu enganche y tu plazo; la mensualidad se calcula sola.</p>
      <fieldset class="btnGroup" data-field="engAmount"><legend>Enganche <small>· lo que pagas al firmar: entre ${money(v.minDown)} y ${money(v.maxDown)}</small></legend><div class="engOpts">
-      <label class="choice"><input type="radio" name="eng" value="min" ${v.eng === 'min' ? 'checked' : ''}><span><strong>Mínimo</strong><small>${money(v.minDown)} · ${bank ? '0' : '70'}%</small></span></label>
-      ${bank ? `<label class="choice"><input type="radio" name="eng" value="rec" ${v.eng === 'rec' ? 'checked' : ''}><span><strong>Recomendado</strong><small>${money(c.price * .2)} · 20%</small></span></label>` : ''}
+      <label class="choice"><input type="radio" name="eng" value="min" ${v.eng === 'min' ? 'checked' : ''}><span><strong>Mínimo</strong><small>${money(v.minDown)} · ${v.minPct}%</small></span></label>
+      ${bank && v.minPct < 20 ? `<label class="choice"><input type="radio" name="eng" value="rec" ${v.eng === 'rec' ? 'checked' : ''}><span><strong>Recomendado</strong><small>${money(c.price * .2)} · 20%</small></span></label>` : ''}
       <label class="choice"><input type="radio" name="eng" value="otra" ${v.eng === 'otra' ? 'checked' : ''}><span><strong>Otra cantidad</strong><small>Escribe tu monto</small></span></label></div>
       ${v.eng === 'otra' ? `<label>Monto de enganche<input name="engAmount" type="number" inputmode="numeric" min="${Math.round(v.minDown)}" max="${Math.round(v.maxDown)}" step="1000" value="${Math.round(Number(draft.engAmount) || v.down)}"></label>` : ''}<small class="fieldError" role="alert"></small></fieldset>
-     <fieldset class="btnGroup"><legend>Plazo <small>· con más meses pagas menos cada mes; este auto llega hasta ${terms[terms.length - 1]} meses</small></legend><div class="termPick ${bank ? 'five' : 'four'}">${terms.map(m => `<button type="button" data-term="${m}" aria-pressed="${m === v.months}"><b>${m} meses</b><span>${money(at(m))} al mes</span></button>`).join('')}</div></fieldset>
-     <dl class="quoteGrid"><div><dt>Precio${v.remate ? ' de lista' : ''}</dt><dd>${money(v.price)}</dd></div><div><dt>Enganche (−)</dt><dd>${money(v.down)} <small>${v.percent}%</small></dd></div><div><dt>A financiar</dt><dd>${money(v.principal)}</dd></div><div class="hl"><dt>${bank ? 'Mensualidad estimada' : 'Mensualidad de referencia'}</dt><dd>${money(v.payment)} <small>a ${v.months} meses</small></dd></div></dl>
-     <p class="legal">${bank ? 'Calculada con una tasa ilustrativa de 15% anual, sin seguros ni comisiones. La tasa final la define el banco según tu perfil. Crédito sujeto a aprobación.' : 'Mensualidad de referencia sin intereses: el costo del autofinanciamiento está pendiente de confirmar con Lomelí.'}</p>`;
+     <fieldset class="btnGroup"><legend>Plazo <small>· con más meses pagas menos cada mes; ${bank ? `con ${esc(v.bank)} este auto llega hasta` : 'llega hasta'} ${terms[terms.length - 1]} meses</small></legend><div class="termPick ${terms.length >= 5 ? 'five' : 'four'}">${terms.map(m => `<button type="button" data-term="${m}" aria-pressed="${m === v.months}"><b>${m} meses</b><span>${money(at(m))} al mes</span></button>`).join('')}</div></fieldset>
+     <dl class="quoteGrid"><div><dt>Precio${v.remate ? ' de lista' : ''}</dt><dd>${money(v.price)}</dd></div><div><dt>Enganche (−)</dt><dd>${money(v.down)} <small>${v.percent}%</small></dd></div><div><dt>A financiar</dt><dd>${money(v.principal)}</dd></div><div class="hl"><dt>Mensualidad estimada${bank ? ' · ' + esc(v.bank) : ''}</dt><dd>${money(v.payment)} <small>a ${v.months} meses</small></dd></div></dl>
+     <p class="legal">${esc(bank ? D.credito.legal : CV.legal)}</p>`;
   }
   q('#stepCar').addEventListener('change', e => {
     const t = e.target;
-    if (t.name === 'carId') { draft.carId = t.value; draft.eng = 'min'; draft.engAmount = '' }
-    if (t.name === 'mode') { draft.mode = t.value; draft.months = t.value === 'bancario' ? 60 : 12; draft.eng = 'min'; draft.engAmount = '' }
+    if (t.name === 'carId') { draft.carId = t.value; draft.eng = 'min'; draft.engAmount = ''; draft.bank = '' }
+    if (t.name === 'mode') { draft.mode = t.value; draft.months = t.value === 'bancario' ? 60 : L.AUTO_MAX; draft.eng = 'min'; draft.engAmount = '' }
+    if (t.name === 'hist') { draft.hist = t.value; draft.bank = ''; draft.eng = 'min'; draft.engAmount = ''; L.put(HKEY, {hist: draft.hist, proof: draft.proof !== false}) }
+    if (t.name === 'proof') { draft.proof = t.checked; L.put(HKEY, {hist: draft.hist, proof: draft.proof}) }
+    if (t.name === 'bankPick') { draft.bank = t.value; draft.eng = 'min'; draft.engAmount = '' }
     if (t.name === 'eng') { draft.eng = t.value; if (t.value === 'otra' && !draft.engAmount) draft.engAmount = Math.round(quote({...draft, eng: 'rec'}).down) }
     if (t.name === 'engAmount') draft.engAmount = +t.value || 0;
-    if (['carId', 'mode', 'eng', 'engAmount'].includes(t.name)) { drawCar(); if (t.name === 'eng' && t.value === 'otra') q('[name=engAmount]')?.focus() }
+    if (['carId', 'mode', 'hist', 'proof', 'bankPick', 'eng', 'engAmount'].includes(t.name)) { drawCar(); if (t.name === 'eng' && t.value === 'otra') q('[name=engAmount]')?.focus() }
   });
-  q('#stepCar').addEventListener('click', e => { const b = e.target.closest('[data-term]'); if (b) { draft.months = +b.dataset.term; drawCar() } const f = e.target.closest('[data-engf]'); if (f) { draft.engFilter = +f.dataset.engf; const lim = draft.engFilter, cur = L.find(draft.carId); if (lim && cur && minDownOf(cur) > lim) { const first = L.publicCars().find(c => minDownOf(c) <= lim); if (first) { draft.carId = first.id; draft.eng = 'min' } } drawCar() } });
+  q('#stepCar').addEventListener('click', e => { if (e.target.closest('[data-goconv]')) { draft.mode = 'autofin'; draft.months = L.AUTO_MAX; draft.eng = 'min'; draft.engAmount = ''; drawCar(); return } const b = e.target.closest('[data-term]'); if (b) { draft.months = +b.dataset.term; drawCar() } const f = e.target.closest('[data-engf]'); if (f) { draft.engFilter = +f.dataset.engf; const lim = draft.engFilter, cur = L.find(draft.carId); if (lim && cur && minDownOf(cur) > lim) { const first = L.publicCars().find(c => minDownOf(c) <= lim); if (first) { draft.carId = first.id; draft.eng = 'min'; draft.bank = '' } } drawCar() } });
 
   /* Paso 2: datos del perfil (solo lectura) + homoclave + domicilio */
   function syncProfile() {
@@ -173,7 +192,7 @@ window.LomeliPortal = (() => {
   const blank = v => v === undefined || v === null || String(v).trim() === '';
   function check(i, d = draft) {
     const p = d.p || {}, w = d.w || {}, h = d.h || {}, r = d.r || {}, e = [], req = (v, n, t = 'Este campo es obligatorio.') => { if (blank(v)) e.push([n, t]) };
-    if (i === 0) { const v = quote(d); if (!v) e.push(['carId', 'Elige un auto disponible.']); else if (v.eng === 'otra' && ((+d.engAmount || 0) < v.minDown - 1 || (+d.engAmount || 0) > v.maxDown + 1)) e.push(['engAmount', `Escribe un enganche entre ${money(v.minDown)} y ${money(v.maxDown)}.`]) }
+    if (i === 0) { const v = quote(d); if (!v) e.push(['carId', 'Elige un auto disponible.']); else if (v.noBank) e.push(v.hist ? ['bank', `Con ese historial ningún banco aplica para este auto: elige ${CV.nombre} o escríbenos por WhatsApp.`] : ['hist', 'Elige tu historial de crédito para ver los bancos.']); else if (v.eng === 'otra' && ((+d.engAmount || 0) < v.minDown - 1 || (+d.engAmount || 0) > v.maxDown + 1)) e.push(['engAmount', `Escribe un enganche entre ${money(v.minDown)} y ${money(v.maxDown)}.`]) }
     if (i === 1) {
       if (!fullName(p) || !p.nacimiento) e.push(['p.homo', 'Completa tu perfil (nombre y fecha de nacimiento) antes de seguir.']);
       const hm = String(p.homo || '').trim(); if (hm && !rfcFrom(p)) e.push(['p.homo', 'Escribe los 3 caracteres de tu homoclave o tu RFC completo de 13.']); else if (!hm && !p.sinHomo) e.push(['p.homo', 'Escribe tu homoclave, o toca «No la tengo a la mano» para seguir sin ella.']);
@@ -205,20 +224,20 @@ window.LomeliPortal = (() => {
     const blk = (i, title, body) => `<section class="revBlock"><header><h3>${title}</h3>${edit ? `<button type="button" class="textLink" data-goto="${i}">Editar</button>` : ''}</header>${body}</section>`;
     const addr = [p.calle, p.colonia, p.cp && 'C.P. ' + p.cp, p.ciudad, p.estado].filter(Boolean).join(', ');
     const bdate = p.nacimiento ? L.fmtDay(p.nacimiento, {day: 'numeric', month: 'long', year: 'numeric'}) : '';
-    return blk(0, 'Auto y financiamiento', dl([['Auto', v.carName], ['Tipo', modeName(v.mode)], [v.remate ? 'Precio de lista' : 'Precio', v.price ? money(v.price) : ''], ['Plazo', v.months ? v.months + ' meses' : ''], ['Enganche', v.down !== undefined ? `${money(v.down)} (${v.percent}%)` : ''], [v.mode === 'bancario' ? 'Mensualidad estimada' : 'Mensualidad de referencia', v.payment ? money(v.payment) : ''], ['Monto a financiar', v.principal !== undefined ? money(v.principal) : '']]) + (edit ? '<p class="subtle">¿Quieres cambiar el plazo o el enganche? Regresa al paso 1.</p>' : ''))
+    return blk(0, 'Auto y financiamiento', dl([['Auto', v.carName], ['Tipo', modeName(v.mode)], v.mode === 'bancario' ? ['Banco', v.bank || ''] : null, [v.remate ? 'Precio de lista' : 'Precio', v.price ? money(v.price) : ''], ['Plazo', v.months ? v.months + ' meses' : ''], ['Enganche', v.down !== undefined ? `${money(v.down)} (${v.percent}%)` : ''], ['Mensualidad estimada', v.payment ? money(v.payment) : ''], ['Tasa', v.rate || ''], ['Monto a financiar', v.principal !== undefined ? money(v.principal) : '']]) + (edit ? '<p class="subtle">¿Quieres cambiar el plazo o el enganche? Regresa al paso 1.</p>' : ''))
       + blk(1, 'Datos personales', dl([['Nombre', fullName(p)], ['Correo', p.correo], ['Teléfono', p.tel ? `${p.tel}${p.compania ? ' · ' + p.compania : ''}` : ''], ['RFC', p.rfc], ['Fecha de nacimiento', bdate], ['Estado civil', p.civil], ['Género', p.genero], ['Domicilio', addr]]))
       + blk(2, 'Datos laborales', dl([['Clasificación fiscal', w.fiscal], ['Empresa', w.empresa], ['Puesto', w.puesto], ['Antigüedad', w.antig], ['Dirección de la empresa', w.dir], ['Teléfono de la empresa', w.tel], ['Sector o industria', w.sector], w.web ? ['Sitio web', w.web] : null, ['Jefe inmediato', w.jefe || 'No lo indicó'], ['Ingreso mensual bruto', +w.ingreso ? money(+w.ingreso) : '']]))
       + blk(3, 'Historial complementario', dl([['Tiempo en el domicilio', h.tiempo], ['Tipo de vivienda', h.vivienda], ['Dependientes económicos', h.dependientes], ['Grado de estudios', h.estudios]]))
       + blk(4, 'Referencias', dl([['lab', 'Laboral'], ['ami', 'Amistad'], ['fam', 'Familiar']].map(([k, t]) => { const x = r[k] || {}; return [`Referencia ${t.toLowerCase()}`, x.nombre ? `${x.nombre} · ${x.tel || ''} · ${x.rel || ''}` : ''] })))
       + (d.perfil || !edit ? `<section class="revBlock"><header><h3>Perfil y perfilamiento bancario</h3>${edit ? '<a class="textLink" href="cuenta.html#perfil">Editar</a>' : ''}</header>${window.LomeliPerfil ? LomeliPerfil.summary(d.perfil || {}, d.banca || {}) : ''}</section>` : '')
-      + blk(5, 'Declaraciones y firma', `<p>${d.decl?.terms ? '✓ Aceptó las 7 declaraciones y el aviso de privacidad.' : '<span class="pend">Declaraciones pendientes</span>'}</p><p>Encuestas para mejorar el servicio: ${d.decl?.encuestas ? 'sí acepta' : 'no'}</p>${d.firma ? `<img class="signImg" src="${esc(d.firma)}" alt="Firma del solicitante">` : '<p><span class="pend">Firma pendiente</span></p>'}`);
+      + blk(5, 'Declaraciones y firma', `<p>${d.decl?.terms ? '✓ Aceptó las 7 declaraciones, los términos y condiciones y el aviso de privacidad.' : '<span class="pend">Declaraciones pendientes</span>'}</p><p>Encuestas para mejorar el servicio: ${d.decl?.encuestas ? 'sí acepta' : 'no'}</p>${d.firma ? `<img class="signImg" src="${esc(d.firma)}" alt="Firma del solicitante">` : '<p><span class="pend">Firma pendiente</span></p>'}`);
   }
   function drawReview() {
     const p = draft.p || {}, v = quote(draft), base = rfcBase(p), missingHomo = !rfcOk(p.rfc), bc = L.me().banca || {};
     draft.perfil = L.me().perfil; draft.banca = bc;
-    if (draft.bank === undefined || draft.bank === '') draft.bank = bc.best || '';
+    draft.bank = v.mode === 'bancario' ? v.bank || '' : '';
     q('#reviewBox').innerHTML = `<p>Revisa que todo esté correcto. Toca <b>Editar</b> o el número de cualquier paso para cambiar algo, y al final pulsa <b>Enviar solicitud</b>.</p>
-      ${v.mode === 'bancario' ? `<section class="revBlock bankPick"><header><h3>Banco sugerido</h3></header>${bc.best ? `<p>Según tu perfilamiento: <b>${esc(bc.best)}</b> (compatibilidad ${bc.bestScore}) · segunda opción ${esc(bc.second)}. <a class="textLink" href="cuenta.html#perfil">Corregir respuestas</a></p>` : ''}<label>Banco con el que quieres tramitarlo<select name="bank"><option value="">Que Lomelí me recomiende</option>${D.banks.map(b => `<option ${draft.bank === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label><p class="subtle">Lista de bancos por mientras: <span class="pend">pendiente de confirmar con Lomelí</span>. El banco final depende de tu perfil y de la aprobación.</p></section>` : `<section class="revBlock"><header><h3>Financiamiento</h3></header><p>Autofinanciamiento directo con Automotriz Lomelí. ${esc(D.terms.autofin)}</p></section>`}
+      ${v.mode === 'bancario' ? `<section class="revBlock bankPick"><header><h3>Banco</h3><button type="button" class="textLink" data-goto="0">Cambiar</button></header><p>Tramitamos tu crédito con <b>${esc(v.bank)}</b> (historial: ${esc(L.historial(v.hist)?.label || '')}). ${esc(D.credito.legal)}</p>${bc.bancos?.length ? `<p class="subtle">Según tu perfilamiento, aceptan tu historial: ${esc(bc.bancos.join(', '))}. <a class="textLink" href="cuenta.html#perfil">Corregir respuestas</a></p>` : ''}</section>` : `<section class="revBlock"><header><h3>Financiamiento</h3></header><p>${esc(CV.nombre)}: financiamiento directo con Automotriz Lomelí. ${esc(D.terms.autofin)}</p></section>`}
       ${missingHomo ? `<section class="revBlock rfcBox"><header><h3>Tu RFC</h3></header><p>Es lo único que falta para que el banco pueda revisar tu solicitud.${base ? ` Por tu nombre y fecha de nacimiento, tu RFC empieza con <b>${esc(base)}</b>; solo faltan los 3 últimos caracteres: la homoclave.` : ''}</p><div class="formGrid"><label>Homoclave o RFC completo<input id="homoInput" maxlength="13" placeholder="Ej. AB1" style="text-transform:uppercase" autocomplete="off"><small>Viene en tu Constancia de Situación Fiscal, en tu recibo de nómina o en una factura a tu nombre.</small></label><div><button type="button" class="btn" id="homoSave" style="margin-top:24px">Guardar mi RFC</button></div></div><p class="subtle">Si de verdad no la tienes, puedes enviar así; un asesor te la pedirá.</p></section>` : ''}
       ${blocks(draft, true)}
       <div class="demoNotice compact"><strong>Importante.</strong> Al pulsar «Enviar solicitud» confirmas que la información es verdadera, que aceptas las declaraciones y que tu firma dibujada vale como tu firma en este trámite.</div>`;
@@ -245,7 +264,6 @@ window.LomeliPortal = (() => {
     fieldErrors([]); msg(''); q('#application').scrollTop = 0; qa('#appSteps li')[step]?.scrollIntoView({block: 'nearest', inline: 'center'});
   }
   form.addEventListener('input', e => { if (e.target.name === 'p.homo') { collect(); drawPersonal() } const box = e.target.closest('[data-field]'); if (box) { const fe = box.querySelector('.fieldError'); if (fe) fe.textContent = ''; box.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid')) } });
-  form.addEventListener('change', e => { if (e.target.name === 'bank') { draft.bank = e.target.value; save() } });
   q('#application').addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (!b) return; collect(); save(); show(+b.dataset.goto) });
   /* Ligas a "tu perfil" dentro de la solicitud: guardan el avance y cierran la ventana antes de ir */
   q('#application').addEventListener('click', e => { const a = e.target.closest('a[href^="cuenta.html"]'); if (!a) return; collect(); save(); q('#application').close() });
@@ -260,6 +278,7 @@ window.LomeliPortal = (() => {
     const now = new Date().toISOString(), s = L.session(), me = L.me();
     const r = {...structuredClone(draft), perfil: me.perfil || null, banca: me.banca || null, quote: quote(draft), folio: L.folio('SOL', requests), status: 'Recibida', history: [{status: 'Recibida', at: now}], createdAt: now, account: s?.email || draft.p.correo};
     const btn = q('#nextStep') || form.querySelector('button[type=submit], button:not([type])'); if (btn) btn.disabled = true;
+    r.bank = r.quote.mode === 'bancario' ? r.quote.bank || '' : '';
     let srv; try { srv = await L.send('sol', r, form) } catch (x) { if (btn) btn.disabled = false; return msg(x.message) }
     if (btn) btn.disabled = false;
     if (srv) Object.assign(r, {id: srv.id, folio: srv.folio, status: srv.status, createdAt: srv.createdAt, history: [{status: srv.status, at: srv.createdAt}], token: srv.token});
@@ -275,11 +294,11 @@ window.LomeliPortal = (() => {
   function begin(o = {}) {
     const s = L.session();
     if (!s) {
-      pending = o; const p = new URLSearchParams({next: 'solicitud'}); if (o.carId) { p.set('id', o.carId); p.set('modo', o.mode || 'bancario'); p.set('pct', o.percent ?? 0); p.set('m', o.months || 60) }
+      pending = o; const p = new URLSearchParams({next: 'solicitud'}); if (o.carId) { p.set('id', o.carId); p.set('modo', o.mode || 'bancario'); p.set('pct', o.percent ?? 0); p.set('m', o.months || 60); if (o.bank) p.set('banco', o.bank) }
       q('#portalRegister').href = 'cuenta.html?' + p + '&registro=1'; q('#portalLoginLink').href = 'cuenta.html?' + p; q('#customerLogin').showModal(); return;
     }
     if (!L.profileReady()) {
-      const p = new URLSearchParams({next: 'solicitud'}); if (o.carId) { p.set('id', o.carId); p.set('modo', o.mode || 'bancario'); p.set('pct', o.percent ?? 0); p.set('m', o.months || 60) }
+      const p = new URLSearchParams({next: 'solicitud'}); if (o.carId) { p.set('id', o.carId); p.set('modo', o.mode || 'bancario'); p.set('pct', o.percent ?? 0); p.set('m', o.months || 60); if (o.bank) p.set('banco', o.bank) }
       location.href = 'cuenta.html?' + p; return;
     }
     if (o.resume && !draft) o.resume = false;
@@ -290,7 +309,10 @@ window.LomeliPortal = (() => {
       const mode = o.mode === 'autofin' || !L.plan(c).bank ? 'autofin' : 'bancario';
       const keep = draft ? {p: draft.p, w: draft.w, h: draft.h, r: draft.r} : {p: {estado: 'Aguascalientes'}, w: {}, h: {}, r: {}};
       const pct = Number(o.percent) || 0, eng = mode !== 'bancario' || pct === 0 ? 'min' : pct === 20 ? 'rec' : 'otra';
-      draft = {id: crypto.randomUUID(), carId, mode, eng, engAmount: eng === 'otra' ? Math.round(c.price * pct / 100) : '', months: Number(o.months) || (mode === 'bancario' ? 60 : 12), step: 0, max: 0, ...keep, decl: {}, firma: '', createdAt: new Date().toISOString()};
+      /* Historial: el que eligió en el cotizador, el de su perfilamiento o el último guardado en este navegador. */
+      const bc = L.me().banca || {}, mem = L.get(HKEY, {}) || {};
+      const hist = o.hist || bc.hist || draft?.hist || mem.hist || '', proof = o.proof !== undefined ? o.proof !== false : bc.comprueba ? bc.comprueba !== 'No' : mem.proof !== false;
+      draft = {id: crypto.randomUUID(), carId, mode, hist, proof, bank: o.bank || '', eng, engAmount: eng === 'otra' ? Math.round(c.price * pct / 100) : '', months: Number(o.months) || (mode === 'bancario' ? 60 : L.AUTO_MAX), step: 0, max: 0, ...keep, decl: {}, firma: '', createdAt: new Date().toISOString()};
       syncProfile(); save();
     }
     syncProfile(); form.reset(); fill(); q('#application').showModal(); show(o.resume ? draft.step || 0 : 0);
@@ -300,13 +322,13 @@ window.LomeliPortal = (() => {
   function detail(id, admin) {
     const r = (admin ? window.LomeliAdmin?.solicitudes?.() || [] : requests).find(x => x.id === id); if (!r) return;
     const box = q('#requestDetailContent');
-    box.innerHTML = `<p class="eyebrow">SOLICITUD ${esc(r.folio)} · ${esc(new Date(r.createdAt).toLocaleDateString('es-MX'))}</p><h2>${esc(fullName(r.p || {}))}</h2><p><span class="statusPill" data-s="${esc(r.status)}">${esc(r.status)}</span>${r.bank ? ` · Banco elegido: <b>${esc(r.bank)}</b>` : r.quote?.mode === 'bancario' ? ' · Banco: que Lomelí recomiende' : ''}${r.banca?.best ? ` · Perfilamiento: <b>${esc(r.banca.best)}</b> (${r.banca.bestScore})` : ''}</p>
+    box.innerHTML = `<p class="eyebrow">SOLICITUD ${esc(r.folio)} · ${esc(new Date(r.createdAt).toLocaleDateString('es-MX'))}</p><h2>${esc(fullName(r.p || {}))}</h2><p><span class="statusPill" data-s="${esc(r.status)}">${esc(r.status)}</span>${r.bank ? ` · Banco elegido: <b>${esc(r.bank)}</b>` : r.quote?.mode === 'bancario' ? ' · Banco: que Lomelí recomiende' : ''}${r.banca?.historial ? ` · Historial: <b>${esc(r.banca.historial)}</b>` : ''}</p>
       ${admin ? `<div class="adminStatus"><label>Cambiar estado<select id="requestState">${STATUS.map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label><a class="btn waBtn" target="_blank" rel="noopener" href="${esc('https://wa.me/52' + (r.p?.tel || '') + '?text=' + encodeURIComponent(`Hola ${r.p?.nombre || ''}, te escribimos de Automotriz Lomelí sobre tu solicitud ${r.folio}.`))}">${L.waIcon} WhatsApp al cliente</a></div><p class="subtle">Historial: ${(r.history || []).map(h => `${esc(h.status)} (${esc(new Date(h.at).toLocaleString('es-MX', {dateStyle: 'short', timeStyle: 'short'}))})`).join(' → ')}</p>` : ''}
       ${blocks(r, false)}<div class="actions"><button type="button" id="downloadRequest" class="btn ghost">Descargar resumen</button></div>`;
     if (admin) q('#requestState').onchange = async e => { const upd = await window.LomeliAdmin.setSolStatus(id, e.target.value); if (!upd) { e.target.value = r.status; return } L.toast('Estado actualizado: ' + upd.status); detail(id, true); window.LomeliAdmin?.render?.() };
     q('#downloadRequest').onclick = () => {
       const v = r.quote || {}, p = r.p || {}, w = r.w || {}, h = r.h || {}, rf = r.r || {};
-      const lines = [`AUTOMOTRIZ LOMELÍ — SOLICITUD ${r.folio}`, `Fecha: ${new Date(r.createdAt).toLocaleString('es-MX')}`, `Estado: ${r.status}`, '', '1. AUTO Y FINANCIAMIENTO', `Auto: ${v.carName}`, `Tipo: ${modeName(v.mode)}`, `Precio: ${money(v.price)}`, `Enganche: ${money(v.down)} (${v.percent}%)`, `Plazo: ${v.months} meses`, `Monto a financiar: ${money(v.principal)}`, `Mensualidad estimada: ${money(v.payment)}`, `Banco elegido: ${r.bank || 'Que Lomelí recomiende'}`, '', 'PERFIL Y PERFILAMIENTO', `Próxima operación: ${r.perfil?.op || ''}`, `Forma de pago: ${r.perfil?.pago || ''}`, `Atendido por asesor: ${r.perfil?.asesor || ''}`, `Ingresos: ${r.perfil?.ingresos || 'No lo indicó'}`, `Banco de nómina: ${r.banca?.nomina || ''}`, `Historial: ${r.banca?.historial || ''}`, `Atrasos 12 meses: ${r.banca?.atrasos || ''}`, `Enganche planeado: ${r.banca?.enganche || ''}`, `Sugerencia: ${r.banca?.best || ''} (${r.banca?.bestScore || ''}) / ${r.banca?.second || ''} (${r.banca?.secondScore || ''})`, '', '2. DATOS PERSONALES', `Nombre: ${fullName(p)}`, `Correo: ${p.correo}`, `Teléfono: ${p.tel} (${p.compania})`, `RFC: ${p.rfc || 'Pendiente'}`, `Nacimiento: ${p.nacimiento}`, `Estado civil: ${p.civil}`, `Género: ${p.genero}`, `Domicilio: ${p.calle}, ${p.colonia}, C.P. ${p.cp}, ${p.ciudad}, ${p.estado}`, '', '3. DATOS LABORALES', `Clasificación fiscal: ${w.fiscal}`, `Empresa: ${w.empresa}`, `Sector: ${w.sector}`, `Sitio web: ${w.web || '—'}`, `Puesto: ${w.puesto}`, `Antigüedad: ${w.antig}`, `Dirección: ${w.dir}`, `Teléfono: ${w.tel}`, `Jefe inmediato: ${w.jefe || 'No lo indicó'}`, `Ingreso mensual bruto: ${money(+w.ingreso || 0)}`, '', '4. HISTORIAL COMPLEMENTARIO', `Tiempo en domicilio: ${h.tiempo}`, `Vivienda: ${h.vivienda}`, `Dependientes: ${h.dependientes}`, `Estudios: ${h.estudios}`, '', '5. REFERENCIAS', ...[['lab', 'Laboral'], ['ami', 'Amistad'], ['fam', 'Familiar']].map(([k, t]) => `${t}: ${rf[k]?.nombre} · ${rf[k]?.tel} · ${rf[k]?.rel}`), '', '6. DECLARACIONES', ...CLAUSES.map((t, i) => `${i + 1}. ${t}`), `Aceptadas: ${r.decl?.terms ? 'Sí' : 'No'} · Firma dibujada: ${r.firma ? 'Sí' : 'No'} · Encuestas: ${r.decl?.encuestas ? 'Sí' : 'No'}`];
+      const lines = [`AUTOMOTRIZ LOMELÍ — SOLICITUD ${r.folio}`, `Fecha: ${new Date(r.createdAt).toLocaleString('es-MX')}`, `Estado: ${r.status}`, '', '1. AUTO Y FINANCIAMIENTO', `Auto: ${v.carName}`, `Tipo: ${modeName(v.mode)}`, `Precio: ${money(v.price)}`, `Enganche: ${money(v.down)} (${v.percent}%)`, `Plazo: ${v.months} meses`, `Monto a financiar: ${money(v.principal)}`, `Mensualidad estimada: ${money(v.payment)}`, `Tasa: ${v.rate || ''}`, `Banco elegido: ${r.bank || (v.mode === 'bancario' ? 'Que Lomelí recomiende' : CV.nombre)}`, '', 'PERFIL Y PERFILAMIENTO', `Próxima operación: ${r.perfil?.op || ''}`, `Forma de pago: ${r.perfil?.pago || ''}`, `Atendido por asesor: ${r.perfil?.asesor || ''}`, `Ingresos: ${r.perfil?.ingresos || 'No lo indicó'}`, `Banco de nómina: ${r.banca?.nomina || ''}`, `Historial: ${r.banca?.historial || ''}`, `Comprueba ingresos: ${r.banca?.comprueba || ''}`, `Bancos que aceptan su historial: ${(r.banca?.bancos || []).join(', ')}`, '', '2. DATOS PERSONALES', `Nombre: ${fullName(p)}`, `Correo: ${p.correo}`, `Teléfono: ${p.tel} (${p.compania})`, `RFC: ${p.rfc || 'Pendiente'}`, `Nacimiento: ${p.nacimiento}`, `Estado civil: ${p.civil}`, `Género: ${p.genero}`, `Domicilio: ${p.calle}, ${p.colonia}, C.P. ${p.cp}, ${p.ciudad}, ${p.estado}`, '', '3. DATOS LABORALES', `Clasificación fiscal: ${w.fiscal}`, `Empresa: ${w.empresa}`, `Sector: ${w.sector}`, `Sitio web: ${w.web || '—'}`, `Puesto: ${w.puesto}`, `Antigüedad: ${w.antig}`, `Dirección: ${w.dir}`, `Teléfono: ${w.tel}`, `Jefe inmediato: ${w.jefe || 'No lo indicó'}`, `Ingreso mensual bruto: ${money(+w.ingreso || 0)}`, '', '4. HISTORIAL COMPLEMENTARIO', `Tiempo en domicilio: ${h.tiempo}`, `Vivienda: ${h.vivienda}`, `Dependientes: ${h.dependientes}`, `Estudios: ${h.estudios}`, '', '5. REFERENCIAS', ...[['lab', 'Laboral'], ['ami', 'Amistad'], ['fam', 'Familiar']].map(([k, t]) => `${t}: ${rf[k]?.nombre} · ${rf[k]?.tel} · ${rf[k]?.rel}`), '', '6. DECLARACIONES', ...CLAUSES.map((t, i) => `${i + 1}. ${t}`), `Aceptadas (con términos y condiciones y aviso de privacidad): ${r.decl?.terms ? 'Sí' : 'No'} · Firma dibujada: ${r.firma ? 'Sí' : 'No'} · Encuestas: ${r.decl?.encuestas ? 'Sí' : 'No'}`];
       const url = URL.createObjectURL(new Blob([lines.join('\n')], {type: 'text/plain;charset=utf-8'})); const a = document.createElement('a'); a.href = url; a.download = r.folio + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
     q('#requestDetail').showModal();

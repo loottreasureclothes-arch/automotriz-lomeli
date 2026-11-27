@@ -5,7 +5,7 @@
 const money = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-MX');
 const fullName = p => [p?.nombre, p?.paterno, p?.materno].filter(Boolean).join(' ');
 const fecha = iso => new Date(iso).toLocaleString('es-MX', {timeZone: 'America/Mexico_City', dateStyle: 'long', timeStyle: 'short'});
-const modeName = m => m === 'bancario' ? 'Crédito bancario' : 'Autofinanciamiento Lomelí';
+const modeName = m => m === 'bancario' ? 'Crédito bancario' : 'Convenios Lomelí';
 const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 
@@ -70,9 +70,10 @@ export function cotizacionRows(rec, completa) {
     H('Cotización'),
     L('Auto', q.carName), L('Tipo', modeName(q.mode)), L(q.remate ? 'Precio de lista' : 'Precio', money(q.price)),
     L('Enganche', `${money(q.down)} (${q.percent ?? 0}%)`), L('Monto a financiar', money(q.principal)),
-    L('Plazo', `${q.months} meses`), {t: `${q.mode === 'bancario' ? 'Mensualidad estimada' : 'Mensualidad de referencia'}: ${money(q.payment)}`, b: true},
-    L('Banco', d.bank || (q.mode === 'bancario' ? 'Que Lomelí recomiende' : 'Directo con Automotriz Lomelí')),
-    {t: q.mode === 'bancario' ? 'Mensualidad calculada con una tasa ilustrativa, sin seguros ni comisiones. La tasa final la define el banco según tu perfil. Crédito sujeto a aprobación.' : 'Mensualidad de referencia; el costo final del autofinanciamiento lo confirma Automotriz Lomelí.', s: 8, gap: 6},
+    L('Plazo', `${q.months} meses`), {t: `Mensualidad estimada: ${money(q.payment)}`, b: true},
+    L('Banco', d.bank || q.bank || (q.mode === 'bancario' ? 'Que Lomelí recomiende' : 'Convenios Lomelí (directo con Automotriz Lomelí)')),
+    L('Tasa', q.rate || (q.mode === 'bancario' ? '15% anual' : '3% mensual sobre saldo')),
+    {t: q.mode === 'bancario' ? 'Mensualidad estimada con tasa de 15% anual, sin seguro ni comisión por apertura. Sujeto a aprobación del banco.' : 'Convenios Lomelí: mensualidad estimada con interés de 3% mensual sobre saldo. En cada recibo el interés se calcula como saldo × 3% ÷ 30 × días transcurridos, por lo que el pago puede variar ligeramente. Solo para personas con domicilio en Aguascalientes.', s: 8, gap: 6},
     H('Datos del solicitante'),
     L('Nombre', fullName(p)), L('Teléfono', p.tel), L('Correo', p.correo)
   ];
@@ -81,8 +82,8 @@ export function cotizacionRows(rec, completa) {
       L('Domicilio', [p.calle, p.colonia, p.cp && 'C.P. ' + p.cp, p.ciudad, p.estado].filter(Boolean).join(', ')),
       H('Datos laborales'), L('Clasificación fiscal', w.fiscal), L('Empresa', w.empresa), L('Puesto', w.puesto), L('Antigüedad', w.antig),
       L('Teléfono del trabajo', w.tel), L('Ingreso mensual bruto', w.ingreso ? money(w.ingreso) : '—'),
-      H('Historial'), L('Tiempo en domicilio', h.tiempo), L('Vivienda', h.vivienda), L('Dependientes', h.dependientes), L('Historial crediticio', d.banca?.historial),
-      L('Atrasos últimos 12 meses', d.banca?.atrasos),
+      H('Historial'), L('Tiempo en domicilio', h.tiempo), L('Vivienda', h.vivienda), L('Dependientes', h.dependientes), L('Historial crediticio', d.banca?.historial || d.quote?.hist),
+      L('Comprueba ingresos', d.banca?.comprueba),
       H('Referencias'), ...[['lab', 'Laboral'], ['ami', 'Amistad'], ['fam', 'Familiar']].map(([k, t]) => L(t, [r[k]?.nombre, r[k]?.tel, r[k]?.rel].filter(Boolean).join(' · '))),
       H('Declaraciones y firma'), L('Aceptó declaraciones y aviso de privacidad', d.decl?.terms ? 'Sí' : 'No'), L('Firma dibujada', d.firma ? 'Sí (se ve en el panel)' : 'No'));
   } else {

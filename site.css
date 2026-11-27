@@ -342,7 +342,7 @@ img{max-width:100%}
 .formGrid.three{grid-template-columns:1fr}
 @media(min-width:700px){
  .formGrid.three{grid-template-columns:1fr 1fr 1fr}
- .lenders{grid-template-columns:repeat(4,1fr)}
+ .lenders{grid-template-columns:repeat(3,1fr)}
  .reqGrid{grid-template-columns:1fr 1fr}
 }
 @media(min-width:900px){
@@ -370,7 +370,7 @@ img{max-width:100%}
 .listCard h3{margin:4px 0;font-size:16px}
 .listCard p{margin:0;font-size:13px;color:var(--muted)}
 .listCard .actions{margin:0}
-@media(min-width:700px){.stat{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:700px){.stat{grid-template-columns:repeat(3,1fr)}}
 
 /* Panel administrativo */
 #panel{width:min(1040px,96vw)}
@@ -437,6 +437,7 @@ img{max-width:100%}
 }
 @media(min-width:1000px){
  .benefits{grid-template-columns:repeat(4,1fr)}
+ .benefits.three{grid-template-columns:repeat(3,1fr)}
  .vgrid{grid-template-columns:repeat(3,1fr)}
  .vscroll{grid-auto-columns:calc((100% - 42px)/4)}
  .kit{grid-template-columns:repeat(4,1fr)}
@@ -637,3 +638,14 @@ label small{font-weight:400}
 .providerButton.provFacebook{background:#1877F2;color:#fff;border:1px solid #1877F2}
 .providerButton.provFacebook:hover{background:#166fe5}
 .providerButton .provLogo{width:22px;height:22px;flex-shrink:0}
+
+/* Cotizador bancario: bancos que aplican según historial (auto.js y solicitud) */
+.bankList{display:grid;gap:10px;margin:10px 0 6px}
+.bankOpt{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff}
+.bankOpt>div{min-width:0}
+.bankOpt strong{display:block;font-size:17px}
+.bankOpt small{display:block;color:#5b6370;font-size:13px;line-height:1.4}
+.bankPay{display:grid;justify-items:start;gap:4px;text-align:left}
+.bankPay b{font-size:22px}
+.bankPay .btn{margin-top:4px;min-height:40px;padding:8px 14px;font-size:14px}
+.bankOpt.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}

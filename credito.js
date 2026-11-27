@@ -3,10 +3,10 @@
 L.ready.then(() => {
   const {$, $$, esc, money, D} = L, f = $('#leadForm'), err = $('.formError', f);
   const pre = L.params().get('id');
-  f.elements.car.innerHTML = '<option value="">Todavía no elijo</option>' + L.publicCars().map(c => `<option value="${esc(c.id)}" ${c.id === pre ? 'selected' : ''}>${esc(L.fullName(c))} · ${money(c.price)}${L.plan(c).bank ? '' : ' · solo autofinanciamiento'}</option>`).join('');
+  f.elements.car.innerHTML = '<option value="">Todavía no elijo</option>' + L.publicCars().map(c => `<option value="${esc(c.id)}" ${c.id === pre ? 'selected' : ''}>${esc(L.fullName(c))} · ${money(c.price)}${L.plan(c).bank ? '' : ' · solo Convenios Lomelí'}</option>`).join('');
   const s = L.session(); if (s) { f.elements.name.value = s.name || ''; f.elements.email.value = s.email || ''; f.elements.phone.value = s.phone || '' }
   $$('[data-term]').forEach(p => p.textContent = D.terms[p.dataset.term]);
-  $('#banks').innerHTML = D.banks.map(b => `<div><strong>${esc(b)}</strong>Pendiente de confirmar</div>`).join('');
+  $('#banks').innerHTML = D.credito.bancos.map(b => `<div><strong>${esc(b.nombre)}</strong>${esc(b.historial.length === D.credito.historiales.length ? 'Cualquier historial' : b.historial.map(h => L.historial(h)?.label).join(', '))}</div>`).join('');
   $('#financeCars').innerHTML = L.publicCars().filter(c => !c.separado && L.plan(c).bank).sort((a, b) => a.price - b.price).slice(0, 6).map(L.card).join('');
   $('#legal').innerHTML = L.cardsLegal();
   $('#reviews').innerHTML = L.reviewsHTML(3);
@@ -17,7 +17,7 @@ L.ready.then(() => {
     if (!el.name.value.trim()) return err.textContent = 'Escribe tu nombre.';
     if (!el.email.value || !el.email.checkValidity()) return err.textContent = 'Escribe un correo válido.';
     if (!/^\d{10}$/.test(el.phone.value)) return err.textContent = 'El teléfono debe tener 10 dígitos.';
-    if (!el.ok.checked) return err.textContent = 'Confirma que eres mayor de edad y aceptas el aviso de privacidad.';
+    if (!el.ok.checked) return err.textContent = 'Confirma que eres mayor de edad y aceptas los términos y condiciones y el aviso de privacidad.';
     const c = L.find(el.car.value);
     const item = {name: el.name.value.trim(), email: el.email.value.trim().toLowerCase(), phone: el.phone.value, carId: c?.id || '', carName: c ? L.fullName(c) : '', status: 'Nuevo'};
     const btn = $('button.btn', f); if (btn) btn.disabled = true; let srv;

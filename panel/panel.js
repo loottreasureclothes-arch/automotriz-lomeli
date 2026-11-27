@@ -1,6 +1,6 @@
 /* Panel Lomelí (/panel/). Mismo diseño que PCC System (Shell, Inicio, tablas, detalle) con el rojo de Lomelí.
    Usa la API del servidor (backend/src/index.js): la sesión es una cookie HttpOnly que pone el servidor.
-   Secciones: Inicio, Autos, Citas, Venta de autos, Prospectos de crédito, Solicitudes de crédito y (solo administradores) Usuarios. */
+   Secciones: Inicio, Autos, Venta de autos, Prospectos de crédito, Solicitudes de crédito y (solo administradores) Usuarios. */
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -68,19 +68,18 @@
 
   /* Lo mismo que el servidor (KINDS en backend/src/index.js) */
   const TIPOS = {
-    citas: {titulo: 'Citas', sub: 'Visitas agendadas desde el sitio.', estados: ['Pendiente', 'Confirmada', 'Atendida', 'Cancelada'], buscar: 'Folio, cliente, teléfono o auto'},
     ventas: {titulo: 'Venta de autos', sub: 'Clientes que quieren vender su auto o darlo a cuenta.', estados: ['Nueva', 'Contactado', 'Oferta enviada', 'Revisión agendada', 'Comprado', 'Descartado'], buscar: 'Folio, cliente o su auto'},
     prospectos: {titulo: 'Prospectos de crédito', sub: 'Personas que dejaron sus datos en la página de Crédito.', estados: ['Nuevo', 'Contactado', 'Solicitud iniciada', 'Cerrado'], buscar: 'Folio, cliente, teléfono o correo'},
     solicitudes: {titulo: 'Solicitudes de crédito', sub: 'Solicitudes completas enviadas desde el sitio.', estados: ['Recibida', 'En revisión', 'Enviada al banco', 'Aprobada', 'Rechazada'], buscar: 'Folio, cliente o auto'}
   };
-  const NUEVO = {citas: 'Pendiente', ventas: 'Nueva', prospectos: 'Nuevo', solicitudes: 'Recibida'};
+  const NUEVO = {ventas: 'Nueva', prospectos: 'Nuevo', solicitudes: 'Recibida'};
   const TONO = {Pendiente: 'zona', Nueva: 'zona', Nuevo: 'zona', Recibida: 'zona', Confirmada: 'proceso', Contactado: 'proceso', 'En revisión': 'proceso', 'Oferta enviada': 'proceso', 'Solicitud iniciada': 'proceso', 'Revisión agendada': 'aviso', 'Enviada al banco': 'aviso', Atendida: 'bien', Comprado: 'bien', Aprobada: 'bien', Cerrado: 'bien', Cancelada: 'neutro', Descartado: 'neutro', Rechazada: 'mal'};
   const pill = (s, t = TONO[s] || 'neutro') => `<span class="pill t-${t}"><i></i>${esc(s)}</span>`;
   /* Secciones del menú: puntito + título, como PCC. «Administración» solo la ven los administradores. */
   const TODAS = [
     {titulo: 'Resumen', items: [['inicio', 'Inicio', 'Inicio']]},
     {titulo: 'Inventario', items: [['autos', 'Autos', 'Autos']]},
-    {titulo: 'Clientes', items: [['citas', 'Citas', 'Citas'], ['ventas', 'Venta de autos', 'Venden']]},
+    {titulo: 'Clientes', items: [['ventas', 'Venta de autos', 'Venden']]},
     {titulo: 'Crédito', items: [['prospectos', 'Prospectos de crédito', 'Prospectos', 'Prospectos'], ['solicitudes', 'Solicitudes de crédito', 'Crédito', 'Solicitudes']]},
     {titulo: 'Administración', soloAdmin: true, items: [['usuarios', 'Usuarios', 'Usuarios']]}
   ];
@@ -88,15 +87,15 @@
   const secciones = () => TODAS.filter(s => !s.soloAdmin || esAdmin());
   const NOMBRE = Object.fromEntries(TODAS.flatMap(s => s.items.map(([k, t]) => [k, t])));
   const CORTO = Object.fromEntries(TODAS.flatMap(s => s.items.map(([k, , c]) => [k, c])));
-  const CELULAR = ['inicio', 'autos', 'citas', 'ventas', 'solicitudes'];
+  const CELULAR = ['inicio', 'autos', 'ventas', 'prospectos', 'solicitudes'];
   const TIPOS_AUTO = ['SUV', 'Sedán', 'Pick Up', 'Hatchback'];
-  const FIN = {bancario: 'Crédito bancario', autofin: 'Autofinanciamiento', remate: 'Remate de contado'};
+  const FIN = {bancario: 'Crédito bancario', autofin: 'Convenios Lomelí', remate: 'Remate de contado'};
   const MARCAS = ['volkswagen', 'suzuki', 'cupra', 'nissan', 'toyota', 'ram', 'chevrolet', 'kia', 'bmw', 'mercedes-benz', 'honda', 'seat'];
 
-  let usuario = '', yo = {}, usuarios = [], filtroUsr = '', claveDe = null, autos = [], reg = {citas: [], ventas: [], prospectos: [], solicitudes: []}, cargado = false;
-  const filtro = {autos: 'todos', citas: '', ventas: '', prospectos: '', solicitudes: ''};
-  const busca = {autos: '', citas: '', ventas: '', prospectos: '', solicitudes: ''};
-  let editando = null, fotosBorrador = [], rango = '30', metrica = 'contactos';
+  let usuario = '', yo = {}, usuarios = [], filtroUsr = '', claveDe = null, autos = [], reg = {ventas: [], prospectos: [], solicitudes: []}, cargado = false;
+  const filtro = {autos: 'todos', ventas: '', prospectos: '', solicitudes: ''};
+  const busca = {autos: '', ventas: '', prospectos: '', solicitudes: ''};
+  let editando = null, fotosBorrador = [], rango = '30';
 
   /* ---------- API ---------- */
   async function api(path, {method = 'GET', body, raw} = {}) {
@@ -168,7 +167,7 @@
   $('#verClave').addEventListener('click', () => { const i = $('#loginForm [name=password]'), v = i.type === 'password'; i.type = v ? 'text' : 'password'; $('#verClave').textContent = v ? 'Ocultar' : 'Ver'; $('#verClave').setAttribute('aria-label', v ? 'Ocultar contraseña' : 'Mostrar contraseña') });
   async function salir() {
     await api('admin/logout', {method: 'POST'});
-    usuario = ''; yo = {}; usuarios = []; claveDe = null; autos = []; reg = {citas: [], ventas: [], prospectos: [], solicitudes: []}; cargado = false; editando = null;
+    usuario = ''; yo = {}; usuarios = []; claveDe = null; autos = []; reg = {ventas: [], prospectos: [], solicitudes: []}; cargado = false; editando = null;
     verEntrar('Cerraste sesión.');
   }
   document.addEventListener('click', e => { if (e.target.closest('[data-salir]')) salir() });
@@ -339,7 +338,7 @@
     const a = $('#chartArea'); if (!a || !grafica) return;
     const pon = i => {
       const {S, cur, prev, x, y} = grafica, h = $('#chartHover'); if (i === null) { h.innerHTML = ''; return }
-      const xi = x(i), etq = metrica === 'citas' ? 'citas' : 'contactos';
+      const xi = x(i), etq = 'contactos';
       h.innerHTML = `<div class="chartGuia" style="left:${xi}%"></div><div class="chartPunto" style="left:${xi}%;top:${y(cur[i])}%"></div>
         <div class="chartTip" style="left:${xi}%;top:${Math.max(18, y(cur[i]))}%;transform:translateX(${xi < 15 ? '0' : xi > 85 ? '-100%' : '-50%'}) translateY(calc(-100% - 12px))"><span>${S.paso > 1 ? 'Semana del ' + fechaC(S.t[i]) : fechaC(S.t[i])}</span><b>${plural(cur[i], etq.slice(0, -1), etq)}</b><span>Antes: ${num(prev[i])}</span></div>`;
     };
@@ -359,15 +358,12 @@
   function vInicio() {
     const ahora = new Date(), h = ahora.getHours(), saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
     const fecha = ahora.toLocaleDateString('es-MX', {weekday: 'long', day: 'numeric', month: 'long'});
-    const R = RANGOS.find(x => x[0] === rango), S = serie(Number(rango)), M = metrica === 'citas' ? S.citas : S.contactos, corto = `vs. ${R[1]} antes`;
+    const R = RANGOS.find(x => x[0] === rango), S = serie(Number(rango)), M = S.contactos, corto = `vs. ${R[1]} antes`;
     const rangoTxt = (a, b) => `${fechaC(a)} – ${fechaC(b)}`;
-    const t = hoy(), citasHoy = reg.citas.filter(c => c.date === t && c.status === 'Pendiente').length;
-    const nSol = nuevos('solicitudes'), nVta = nuevos('ventas'), nPro = nuevos('prospectos'), nCitas = nuevos('citas');
+    const nSol = nuevos('solicitudes'), nVta = nuevos('ventas'), nPro = nuevos('prospectos');
     const disp = autos.filter(c => c.state === 'Disponible' && !c.separado), sep = autos.filter(c => c.state === 'Disponible' && c.separado).length, vend = autos.filter(c => c.state === 'Vendido').length;
     const valor = autos.filter(c => c.state === 'Disponible').reduce((s, c) => s + (Number(c.price) || 0), 0);
     const avisos = [
-      citasHoy && aviso1('#citas', 'citas', 'bad', `${plural(citasHoy, 'cita pendiente', 'citas pendientes')} hoy`, 'Confírmalas o llama al cliente'),
-      !citasHoy && nCitas && aviso1('#citas', 'citas', 'warn', `${plural(nCitas, 'cita sin confirmar', 'citas sin confirmar')}`, 'Pendientes de confirmar'),
       nSol && aviso1('#solicitudes', 'solicitudes', 'bad', `${plural(nSol, 'solicitud nueva', 'solicitudes nuevas')}`, 'Revisar y mandar al banco'),
       nVta && aviso1('#ventas', 'ventas', 'warn', `${plural(nVta, 'preoferta nueva', 'preofertas nuevas')}`, 'Clientes que quieren vender su auto'),
       nPro && aviso1('#prospectos', 'prospectos', 'warn', `${plural(nPro, 'prospecto nuevo', 'prospectos nuevos')}`, 'Dejaron sus datos para crédito'),
@@ -376,14 +372,12 @@
     return `<div class="inicio">
       ${titulo(saludo, `${fecha.charAt(0).toUpperCase() + fecha.slice(1)} · así va Lomelí.`, tabs(RANGOS.map(([k, l]) => [k, l]), rango, 'data-rango'))}
       <section class="card grafica"><div class="graficaCab"><div>
-          <div class="xs">${metrica === 'citas' ? 'Citas' : 'Contactos'} · últimos ${R[1]}${S.paso > 1 ? ' (por semana)' : ''}</div>
+          <div class="xs">Contactos · últimos ${R[1]}${S.paso > 1 ? ' (por semana)' : ''}</div>
           <div class="graficaTotal"><b>${num(M.total)}</b>${delta(cambio(M.total, M.antes), 'contra ' + R[2])}</div></div>
-          <div class="metrica" role="group" aria-label="Qué se grafica">${[['contactos', 'Contactos'], ['citas', 'Citas']].map(([k, l]) => `<button type="button" data-metrica="${k}" aria-pressed="${metrica === k}">${l}</button>`).join('')}</div>
         </div>${chart(S, M.cur, M.prev, 168, [rangoTxt(S.from, S.to), rangoTxt(S.prevFrom, S.from - DAY)])}
         <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gSpark" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ef1234" stop-opacity=".18"/><stop offset="100%" stop-color="#ef1234" stop-opacity="0"/></linearGradient></defs></svg>
       </section>
-      <div class="kpiFila">
-        ${principal('Citas', 'citas', S.citas, corto, '#citas')}
+      <div class="kpiFila k3">
         ${principal('Solicitudes de crédito', 'solicitudes', S.solicitudes, corto, '#solicitudes')}
         ${principal('Venta de autos', 'ventas', S.ventas, corto, '#ventas')}
         ${principal('Prospectos', 'prospectos', S.prospectos, corto, '#prospectos')}
@@ -395,12 +389,12 @@
         </div>
       </div>
       <div class="abajoInicio">
-        <section class="card atender"><div class="atenderCab"><h2>Para atender hoy${avisos.length ? `<span class="contador">${avisos.length}</span>` : ''}</h2><a class="ligaZona" href="#citas">Ver citas ${ico('flecha', 'i12')}</a></div>
+        <section class="card atender"><div class="atenderCab"><h2>Para atender hoy${avisos.length ? `<span class="contador">${avisos.length}</span>` : ''}</h2><a class="ligaZona" href="#solicitudes">Ver solicitudes ${ico('flecha', 'i12')}</a></div>
           ${avisos.length ? `<ul>${avisos.join('')}</ul>` : `<div class="enOrden"><div><span class="chip">${ico('listo', 'i20')}</span><b>Todo en orden</b><small>Nada urgente por hoy.</small></div></div>`}
         </section>
         <section class="accesos"><h2>Accesos rápidos</h2><div class="accesosRejilla">
           ${acceso('#autos/nuevo', 'mas', 'Agregar auto', 'Se publica en el inventario', true)}
-          ${acceso('#citas', 'citas', 'Ver citas', 'Visitas agendadas')}
+          ${acceso('#ventas', 'ventas', 'Venta de autos', 'Clientes que quieren vender su auto')}
           ${acceso('#solicitudes', 'solicitudes', 'Solicitudes de crédito', 'Revisar y mandar al banco')}
           ${acceso('../index.html', 'web', 'Ver el sitio', 'Como lo ve el cliente', false, true)}
         </div></section>
@@ -452,7 +446,7 @@
         <label class="campo">Año<input name="year" type="number" inputmode="numeric" min="1950" max="2100" required value="${esc(v.year)}"></label>
         <label class="campo">Precio (MXN)<input name="price" type="number" inputmode="numeric" min="1" required value="${esc(v.price || '')}"></label>
         <label class="campo">Kilometraje <small>(vacío = sin dato)</small><input name="km" type="number" inputmode="numeric" min="0" value="${v.km ?? ''}"></label>
-        <label class="campo">Forma de pago${op('fin', [['bancario', 'Crédito bancario + autofinanciamiento'], ['autofin', 'Solo autofinanciamiento'], ['remate', 'Remate de contado']], v.fin)}</label>
+        <label class="campo">Forma de pago${op('fin', [['bancario', 'Crédito bancario + Convenios Lomelí'], ['autofin', 'Solo Convenios Lomelí'], ['remate', 'Remate de contado']], v.fin)}</label>
         <label class="campo">Precio de lista <small>(solo remate)</small><input name="listPrice" type="number" inputmode="numeric" min="0" value="${v.listPrice || ''}"></label>
         <label class="campo">Carrocería${op('tipo', TIPOS_AUTO.map(t => [t, t]), v.tipo)}</label>
         <label class="campo">Transmisión${op('trans', [['', 'Sin dato'], ['Automática', 'Automática'], ['Estándar', 'Estándar']], v.trans)}</label>
@@ -589,18 +583,17 @@
     autos = autos.map(x => x.id === id ? r.data.vehicle : x); refrescar(); aviso(msg);
   }
 
-  /* ---------- Citas, venta de autos, prospectos y solicitudes ---------- */
+  /* ---------- Venta de autos, prospectos y solicitudes ---------- */
   const selEstado = (k, r) => `<select class="selEstado t-${TONO[r.status] || 'neutro'}" data-estado="${k}" data-id="${esc(r.id)}" aria-label="Estado de ${esc(r.folio)}">${TIPOS[k].estados.map(s => `<option ${s === r.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>`;
   function columnas(k) {
-    const cliente = r => `<span class="folio">${esc(r.folio)}</span> <b>${esc(clienteDe(k, r))}</b><small>${esc(telDe(k, r) || 'Sin teléfono')}${(k === 'prospectos' || k === 'citas') && r.email ? ' · ' + esc(r.email) : ''}</small><small>Llegó ${esc(cuando(r.createdAt))}</small>`;
+    const cliente = r => `<span class="folio">${esc(r.folio)}</span> <b>${esc(clienteDe(k, r))}</b><small>${esc(telDe(k, r) || 'Sin teléfono')}${k === 'prospectos' && r.email ? ' · ' + esc(r.email) : ''}</small><small>Llegó ${esc(cuando(r.createdAt))}</small>`;
     const acc = (r, msg, extra = '') => `<div class="acciones">${extra}${wa(telDe(k, r), msg)}<button type="button" class="btn btnPeligro btnChico btnIco" data-borrar="${k}" data-id="${esc(r.id)}" aria-label="Eliminar ${esc(r.folio)}" title="Eliminar">${ico('basura', 'i16')}</button></div>`;
     const C = [['Cliente', cliente, 'celPrincipal']];
-    if (k === 'citas') C.push(['Visita', r => `<b>${esc(dia(r.date))} · ${esc(r.time)}${r.date === hoy() ? '<span class="hoyMarca">HOY</span>' : ''}</b><small>Sucursal ${esc(r.branch)}</small>`], ['Auto y pago', r => `<b>${esc(r.carName || 'Sin auto elegido')}</b><small>${esc(r.pay)}</small>`]);
     if (k === 'ventas') C.push(['Su auto', r => `<b>${esc([r.marca, r.modelo, r.version, r.year].filter(Boolean).join(' '))}</b><small>${num(r.km)} km · Estado ${esc(String(r.estado || 'sin dato').toLowerCase())}${r.paraName ? ' · A cuenta de ' + esc(r.paraName) : ''}</small>`], ['Fotos', r => (r.photos || []).length ? `<div class="fotos">${r.photos.map((p, i) => `<a href="${esc(src(p))}" target="_blank" rel="noopener"><img src="${esc(src(p))}" alt="Foto ${i + 1}" loading="lazy"></a>`).join('')}</div>` : '<small>Sin fotos</small>']);
     if (k === 'prospectos') C.push(['Auto de interés', r => `<b>${esc(r.carName || 'Sin auto elegido')}</b>`]);
-    if (k === 'solicitudes') C.push(['Auto y plan', r => { const v = r.quote || {}; return `<b>${esc(v.carName || '')}</b><small>${v.mode === 'bancario' ? 'Crédito bancario' : 'Autofinanciamiento'}${v.payment ? ' · ' + money(v.payment) + '/mes' : ''}${v.months ? ' · ' + v.months + ' meses' : ''}</small>` }]);
+    if (k === 'solicitudes') C.push(['Auto y plan', r => { const v = r.quote || {}; return `<b>${esc(v.carName || '')}</b><small>${v.mode === 'bancario' ? 'Crédito bancario' + (r.bank || v.bank ? ' · ' + esc(r.bank || v.bank) : '') : 'Convenios Lomelí'}${v.payment ? ' · ' + money(v.payment) + '/mes' : ''}${v.months ? ' · ' + v.months + ' meses' : ''}</small>` }]);
     C.push(['Estado', r => selEstado(k, r)]);
-    const msg = {citas: r => `Hola ${r.name}, te escribimos de Automotriz Lomelí sobre tu cita ${r.folio} del ${dia(r.date, {day: 'numeric', month: 'long'})} a las ${r.time}.`, ventas: r => `Hola ${r.name}, te escribimos de Automotriz Lomelí sobre tu ${r.marca} ${r.modelo} ${r.year} (folio ${r.folio}).`, prospectos: r => `Hola ${r.name}, te escribimos de Automotriz Lomelí sobre tu interés en crédito (${r.folio}).`, solicitudes: r => `Hola ${r.p?.nombre || ''}, te escribimos de Automotriz Lomelí sobre tu solicitud ${r.folio}.`}[k];
+    const msg = {ventas: r => `Hola ${r.name}, te escribimos de Automotriz Lomelí sobre tu ${r.marca} ${r.modelo} ${r.year} (folio ${r.folio}).`, prospectos: r => `Hola ${r.name}, te escribimos de Automotriz Lomelí sobre tu interés en crédito (${r.folio}).`, solicitudes: r => `Hola ${r.p?.nombre || ''}, te escribimos de Automotriz Lomelí sobre tu solicitud ${r.folio}.`}[k];
     C.push(['Acciones', r => acc(r, msg(r), k === 'solicitudes' ? `<a class="btn btnGhost btnChico" href="#solicitudes/${encodeURIComponent(r.id)}">Ver ${ico('chev', 'i14')}</a>` : ''), 'celAcc']);
     return C;
   }
@@ -628,9 +621,9 @@
     return `<a class="volverA" href="#solicitudes">${ico('atras')}Volver a solicitudes</a>
       <div class="detalleCab">${titulo(nombreSol(r), `Solicitud ${r.folio} · llegó el ${cuando(r.createdAt)}`)}${pill(r.status)}</div>
       <div class="detalle">
-        <section class="card">${seccionCab('autos', v.carName || 'Sin auto elegido', v.mode === 'bancario' ? 'Crédito bancario' : v.mode ? 'Autofinanciamiento Lomelí' : 'Sin plan')}
+        <section class="card">${seccionCab('autos', v.carName || 'Sin auto elegido', v.mode === 'bancario' ? 'Crédito bancario' + (v.rate ? ' · ' + v.rate : '') : v.mode ? 'Convenios Lomelí' + (v.rate ? ' · ' + v.rate : '') : 'Sin plan')}
           <div class="datosTiles">${tile('Precio', v.price ? money(v.price) : '')}${tile('Enganche', v.down !== undefined ? money(v.down) : '', v.percent !== undefined ? v.percent + '% del precio' : '')}${tile('Plazo', v.months ? v.months + ' meses' : '')}${tile('Mensualidad', v.payment ? money(v.payment) : '', 'estimada')}</div>
-          <div class="autoQuiere"><span class="chip chip40">${ico('banco', 'i20')}</span><div><span>Banco elegido</span><b>${esc(r.bank || (v.mode === 'bancario' ? 'Que Lomelí recomiende' : 'Autofinanciamiento'))}</b></div></div>
+          <div class="autoQuiere"><span class="chip chip40">${ico('banco', 'i20')}</span><div><span>Banco elegido</span><b>${esc(r.bank || v.bank || (v.mode === 'bancario' ? 'Que Lomelí recomiende' : 'Convenios Lomelí'))}</b></div></div>
           ${v.principal !== undefined ? `<p class="muted sm" style="margin-top:12px">Monto a financiar: <b class="cifra" style="color:var(--foreground)">${money(v.principal)}</b></p>` : ''}
         </section>
         <section class="card lado">${seccionCab('historial', 'Estado', 'Cámbialo cuando avance')}
@@ -646,7 +639,7 @@
       </div>
       <div class="tres">
         ${blk('prospectos', 'Referencias', filas([['lab', 'Laboral'], ['ami', 'Amistad'], ['fam', 'Familiar']].map(([key, t]) => { const x = rf[key] || {}; return [t, x.nombre ? [x.nombre, x.tel, x.rel].filter(Boolean).join(' · ') : ''] })))}
-        ${blk('banco', 'Perfil bancario', filas([['Próxima operación', pf.op], ['Forma de pago', pf.pago], ['Atendido por asesor', pf.asesor], ['Ingresos', pf.ingresos], ['Banco de nómina', bn.nomina], ['Historial crediticio', bn.historial], ['Atrasos en 12 meses', bn.atrasos], ['Enganche planeado', bn.enganche], ['Banco sugerido', bn.best ? `${bn.best}${bn.bestScore ? ' (' + bn.bestScore + ')' : ''}` : ''], ['Segunda opción', bn.second ? `${bn.second}${bn.secondScore ? ' (' + bn.secondScore + ')' : ''}` : '']]))}
+        ${blk('banco', 'Perfil bancario', filas([['Próxima operación', pf.op], ['Forma de pago', pf.pago], ['Atendido por asesor', pf.asesor], ['Ingresos', pf.ingresos], ['Banco de nómina', bn.nomina], ['Historial crediticio', bn.historial], ['Comprueba ingresos', bn.comprueba], ['Bancos que aceptan su historial', (bn.bancos || []).join(', ')], ['Banco sugerido', bn.best], ['Atrasos en 12 meses', bn.atrasos], ['Enganche planeado', bn.enganche]]))}
         ${blk('firma', 'Declaraciones y firma', `<p class="sm">${r.decl?.terms ? 'Aceptó las declaraciones y el aviso de privacidad.' : 'Declaraciones sin aceptar.'} Encuestas: ${r.decl?.encuestas ? 'sí' : 'no'}.</p>${/^data:image\/png;base64,/.test(r.firma || '') ? `<img class="firma" src="${esc(r.firma)}" alt="Firma del solicitante">` : '<p class="muted sm" style="margin-top:8px">Sin firma dibujada.</p>'}`)}
       </div>`;
   }
@@ -747,7 +740,6 @@
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
     if (d.rango) { rango = d.rango; pinta(true); return }
-    if (d.metrica) { metrica = d.metrica; pinta(true); return }
     if ('cancelarAuto' in d) { cerrarForm(); return }
     if (d.filtroAuto) { filtro.autos = d.filtroAuto; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#listaAutos').innerHTML = listaAutos(); return }
     if (d.filtro) { filtro[d.filtro] = d.v; pinta(true); return }

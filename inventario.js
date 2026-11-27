@@ -5,7 +5,7 @@
   const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
   const canon = (vals, opts) => [...new Set(vals.map(v => opts.find(o => [norm(o), norm(o) + 's', norm(o) + 'es'].includes(norm(v)))).filter(Boolean))];
   const multi = k => P.getAll(k).join(',').split(',').map(s => s.trim()).filter(Boolean);
-  const PAGO = {bancario: 'Crédito bancario', autofin: 'Solo autofinanciamiento', remate: 'Remate de contado'}, TRANS = ['Automática', 'Estándar'];
+  const PAGO = {bancario: 'Crédito bancario', autofin: 'Solo Convenios Lomelí', remate: 'Remate de contado'}, TRANS = ['Automática', 'Estándar'];
   const FUELS = () => [...new Set(L.publicCars().map(c => c.fuel).filter(Boolean))];
   let all = L.publicCars();
   const brandsAll = () => [...new Set(L.publicCars().map(c => c.marca))].sort((a, b) => a.localeCompare(b));

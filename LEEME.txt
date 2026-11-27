@@ -12,8 +12,8 @@ Páginas
 - auto.html?id=... .. Ficha del auto: galería, calculadora, ficha técnica, agenda, parecidos, anterior/siguiente, favorito y alerta de precio.
 - vender.html ....... Datos del auto y del cliente; abre WhatsApp para que Lomelí mande la oferta (sin precio automático).
 - credito.html ...... Formulario corto, financieras (pendientes), pasos, autos para financiar, reseñas y FAQ.
-- cita.html ......... Agenda: sucursal, forma de pago, día, hora, datos; folio y envío por WhatsApp.
-- cuenta.html ....... Registro con verificación (correo + SMS), solicitud de crédito, favoritos, citas, alertas, autos para vender y perfil.
+- terminos.html ..... Términos y condiciones del sitio.
+- cuenta.html ....... Registro con verificación (correo + SMS), solicitud de crédito, favoritos, alertas, autos para vender y perfil. (Las citas se quitaron el 26 nov 2026.)
 - privacidad.html ... Aviso de privacidad en borrador (faltan razón social, domicilio y correo).
 
 Archivos de código
@@ -23,7 +23,7 @@ Archivos de código
 - perfil.js .... Completa tu perfil (2 pasos) y perfilamiento bancario (reglas del puntaje en un comentario).
 - portal.js .... Solicitud de crédito en línea en 7 pasos con firma dibujada.
 - finance.js ... Fórmula de mensualidad (tasa ilustrativa 15% anual).
-- app.js / inventario.js / auto.js / vender.js / credito.js / cita.js / cuenta.js ... Lógica de cada página.
+- app.js / inventario.js / auto.js / vender.js / credito.js / cuenta.js ... Lógica de cada página.
 - style.css (diseño original) + site.css (componentes nuevos).
 
 Importante

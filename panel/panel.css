@@ -374,8 +374,12 @@ a.chico:hover{border-color:color-mix(in srgb,var(--zona) 40%,var(--line))}
 .chico .val b{font-size:20px;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 .chico .val span{font-size:14px;color:var(--faint)}
 @media (min-width:640px){.kpiFila,.chicos{gap:16px}}
+.kpiFila.k3>.principalK:first-child{grid-column:1/-1}
 @container (min-width:56rem){
   .kpiFila{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .kpiFila.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpiFila.k3>.principalK:first-child{grid-column:auto}
+  .kpiFila.k3 .chicos{grid-template-columns:repeat(4,minmax(0,1fr))}
   .chicos{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
