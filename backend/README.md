@@ -57,3 +57,9 @@ Cuentas de cliente con código (simulado), Google/Facebook, favoritos y alertas:
 6. Correo y SMS reales para las cuentas de cliente, y subida segura de documentos del crédito.
 
 `schema.sql` es el borrador viejo para Supabase; la base que se usa es `migrations/` (`0001_init.sql` y `0002_usuarios.sql`).
+
+## Avisos por correo y WhatsApp (src/avisos.js)
+Cada cita, solicitud, prospecto o venta de auto avisa al equipo. La solicitud de crédito además le llega al cliente con su cotización en PDF (y al equipo, la copia completa en PDF); la cita le llega al cliente como confirmación. Sin llaves no se manda nada (el log dice «apagado»).
+Poner con `npx wrangler secret put NOMBRE`:
+- Correo (Resend, dominio verificado): `RESEND_API_KEY`, `MAIL_FROM` (ej. `Automotriz Lomelí <avisos@automotrizlomeli.com.mx>`), `MAIL_TEAM` (correos del equipo, separados por coma).
+- WhatsApp (Cloud API de Meta, cobra por mensaje): `WA_TOKEN`, `WA_PHONE_ID`, `WA_TEAM` (números de 10 dígitos, por coma), plantillas aprobadas: `WA_TPL_EQUIPO_PDF` y `WA_TPL_CLIENTE_PDF` (encabezado documento + cuerpo con {{1}} nombre, {{2}} folio, {{3}} detalle), `WA_TPL_EQUIPO` y `WA_TPL_CLIENTE_CITA` (solo cuerpo con las mismas 3 variables). `WA_LANG` opcional (es_MX).

@@ -2,6 +2,7 @@
    - Sirve el sitio estático (carpeta raíz del repo, ver .assetsignore) y la API en el mismo dominio.
    - D1 (SQLite): usuarios del panel (admin / empleado, con aprobación), sesiones, inventario, citas, venta de autos, prospectos y solicitudes.
    - R2: fotos de autos (públicas en /fotos/...) y fotos de "Vender mi auto" (solo panel). */
+import {avisar} from './avisos.js';
 
 const SESSION_HOURS = 12;
 const PBKDF2_ITER = 100000; // máximo que permite WebCrypto en Workers
@@ -390,7 +391,7 @@ async function takenTimes(env, date, branch) {
   const {results} = await env.DB.prepare("SELECT json_extract(data, '$.time') AS t FROM records WHERE kind = 'citas' AND status != 'Cancelada' AND json_extract(data, '$.date') = ? AND json_extract(data, '$.branch') = ?").bind(date, branch).all();
   return results.map(r => r.t);
 }
-async function createRecord(req, env, kind) {
+async function createRecord(req, env, kind, ctx) {
   const ip = ipOf(req), b = await body(req, kind === 'solicitudes' ? 600_000 : kind === 'ventas' ? 2_600_000 : 20_000);
   const id = crypto.randomUUID(), createdAt = iso(), token = randomToken();
   /* Trampa para robots: el campo "website" está oculto para las personas. Se responde como si todo saliera bien, sin guardar. */
@@ -412,6 +413,9 @@ async function createRecord(req, env, kind) {
   await hit(env, ip, 'post-' + kind);
   await env.DB.prepare('INSERT INTO records (id, kind, folio, status, data, token_hash, ip, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, kind, folio, status, JSON.stringify(data), await sha256(token), ip, createdAt, createdAt).run();
+  /* Avisos por correo y WhatsApp (se prenden con sus llaves; ver avisos.js). No frenan la respuesta al cliente. */
+  const aviso = avisar(env, kind, {folio, createdAt, data}).catch(e => console.error('avisos', e));
+  if (ctx?.waitUntil) ctx.waitUntil(aviso);
   return json({record: {id, folio, status, createdAt, token, ...(kind === 'ventas' ? {photos: data.photos.length} : {})}}, 201);
 }
 const recordOut = r => ({...JSON.parse(r.data), id: r.id, folio: r.folio, status: r.status, createdAt: r.created_at});
@@ -447,7 +451,7 @@ async function cancelCita(req, env, id) {
 }
 
 /* ---------- rutas ---------- */
-async function route(req, env) {
+async function route(req, env, ctx) {
   const url = new URL(req.url), path = url.pathname, m = req.method;
   let x;
   if (path.startsWith('/fotos/')) {
@@ -463,7 +467,7 @@ async function route(req, env) {
     return json({times: await takenTimes(env, date, branch)});
   }
   if ((x = path.match(/^\/api\/citas\/([\w-]+)\/cancelar$/)) && m === 'POST') return cancelCita(req, env, x[1]);
-  if ((x = path.match(/^\/api\/(citas|ventas|prospectos|solicitudes)$/)) && m === 'POST') return createRecord(req, env, x[1]);
+  if ((x = path.match(/^\/api\/(citas|ventas|prospectos|solicitudes)$/)) && m === 'POST') return createRecord(req, env, x[1], ctx);
 
   if (path === '/api/admin/login' && m === 'POST') return login(req, env);
   if (path === '/api/admin/logout' && m === 'POST') return logout(req, env);
@@ -510,7 +514,7 @@ function cors(req, env, res) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
     if (!path.startsWith('/api/') && !path.startsWith('/fotos/')) {
       /* Panel administrativo: vive en /panel/ (carpeta panel/). */
@@ -521,7 +525,7 @@ export default {
     }
     if (req.method === 'OPTIONS') return cors(req, env, new Response(null, {status: 204}));
     let res;
-    try { res = await route(req, env) }
+    try { res = await route(req, env, ctx) }
     catch (e) {
       if (e instanceof HttpError) res = json({error: e.message}, e.status);
       else { console.error(e); res = json({error: 'Error del servidor. Intenta de nuevo.'}, 500) }
