@@ -97,7 +97,7 @@ window.LomeliPortal = (() => {
    <input class="hpField" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><div class="applicationActions"><button type="button" id="saveDraft">Guardar y salir</button><div><button type="button" id="previousStep">Anterior</button><button type="submit" class="btn" id="nextStep">Siguiente</button></div></div>
   </form></dialog>
   <dialog id="requestDetail" class="applicationDialog"><button class="close" data-portal-close="requestDetail" aria-label="Cerrar">×</button><div id="requestDetailContent"></div></dialog>
-  <dialog id="requestSuccess" class="portalDialog"><button class="close" data-portal-close="requestSuccess" aria-label="Cerrar">×</button><span class="successMark">✓</span><p class="eyebrow">SOLICITUD ENVIADA</p><h2>Recibimos tu<br>solicitud.</h2><p id="successFolio"></p><p>Un asesor de Lomelí la revisa y te contacta por WhatsApp o por teléfono. Puedes ver su estado en tu cuenta.</p><a class="btn waBtn wide" id="successWa" target="_blank" rel="noopener">Avisar por WhatsApp</a><a href="cuenta.html#solicitud" class="btn ghost wide" style="margin-top:10px">Ver mis solicitudes</a></dialog>`);
+  <dialog id="requestSuccess" class="portalDialog"><button class="close" data-portal-close="requestSuccess" aria-label="Cerrar">×</button><span class="successMark">✓</span><p class="eyebrow">SOLICITUD ENVIADA</p><h2>Recibimos tu<br>solicitud.</h2><p id="successFolio"></p><p>Toca «Enviar por WhatsApp» para mandarle tu cotización a Lomelí; un asesor te contesta por ahí. Puedes ver su estado en tu cuenta.</p><a class="btn waBtn wide" id="successWa" target="_blank" rel="noopener">Enviar por WhatsApp</a><a href="cuenta.html#solicitud" class="btn ghost wide" style="margin-top:10px">Ver mis solicitudes</a></dialog>`);
   qa('[data-portal-close]').forEach(b => b.onclick = () => q('#' + b.dataset.portalClose).close());
   const form = q('#applicationForm');
   function msg(s) { q('#applicationMessage').textContent = s || '' }
@@ -286,8 +286,9 @@ window.LomeliPortal = (() => {
     if (!save()) { requests.shift(); draft = r; return }
     q('#application').close();
     q('#successFolio').innerHTML = `Folio <b>${esc(r.folio)}</b> · ${esc(r.quote.carName)}`;
-    q('#successWa').href = L.wa(`Hola, acabo de enviar mi solicitud de ${modeName(r.quote.mode).toLowerCase()} en su sitio.\nFolio: ${r.folio}\nAuto: ${r.quote.carName}\nNombre: ${fullName(r.p)}`);
-    q('#successWa').innerHTML = `${L.waIcon} Avisar por WhatsApp`;
+    { const v = r.quote, cot = v.noBank ? '' : `\nPrecio: ${money(v.price)}\nEnganche: ${money(v.down)} (${v.percent}%)\nPlazo: ${v.months} meses\nMensualidad estimada: ${money(v.payment)}${r.bank ? '\nBanco: ' + r.bank : ''}`;
+      q('#successWa').href = L.wa(`Hola, acabo de enviar mi solicitud de ${modeName(v.mode).toLowerCase()} en su sitio.\nFolio: ${r.folio}\nAuto: ${v.carName}${cot}\nNombre: ${fullName(r.p)}${r.p.tel ? '\nTeléfono: ' + r.p.tel : ''}`); }
+    q('#successWa').innerHTML = `${L.waIcon} Enviar por WhatsApp`;
     window.LomeliAdmin?.render?.(); document.dispatchEvent(new Event('lomeli:requests')); q('#requestSuccess').showModal();
   };
 
