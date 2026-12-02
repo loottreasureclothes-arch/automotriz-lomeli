@@ -35,7 +35,7 @@
   $$('[data-legal]').forEach(p => p.textContent = L.LEGAL);
 
   /* Formulario de cotización por WhatsApp */
-  $('#quote').onsubmit = e => { e.preventDefault(); const d = new FormData(e.target), m = `Hola, soy ${d.get('nombre')}. Busco un vehículo.\nMarca: ${d.get('marca') || 'Por definir'}\nModelo: ${d.get('modelo') || 'Por definir'}\nAño: ${d.get('anio') || 'Por definir'}\nPresupuesto: ${d.get('presupuesto') ? money(Number(d.get('presupuesto'))) : 'Por definir'}\n${d.get('comentarios') || ''}`; window.open(L.wa(m), '_blank', 'noopener') };
+  $('#quote').onsubmit = e => { e.preventDefault(); const d = new FormData(e.target), m = `Hola, soy ${d.get('nombre')}. Busco un vehículo.\nMarca: ${d.get('marca') || 'Por definir'}\nModelo: ${d.get('modelo') || 'Por definir'}\nAño: ${d.get('anio') || 'Por definir'}\nPresupuesto: ${d.get('presupuesto') ? money(Number(d.get('presupuesto'))) : 'Por definir'}\n${d.get('comentarios') || ''}`; if (e.submitter?.dataset.mail) location.href = L.mail(`Cotización · ${d.get('nombre')}`, m); else window.open(L.wa(m), '_blank', 'noopener') };
 
   document.addEventListener('lomeli:inventory', draw);
   draw();

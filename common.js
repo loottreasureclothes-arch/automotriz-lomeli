@@ -6,6 +6,8 @@ window.L = (() => {
   const money = n => new Intl.NumberFormat('es-MX', {style: 'currency', currency: 'MXN', maximumFractionDigits: 0}).format(n);
   const num = n => Number(n || 0).toLocaleString('es-MX');
   const wa = m => 'https://wa.me/' + D.whatsapp + '?text=' + encodeURIComponent(m);
+  /* Mismo mensaje por correo: abre el correo del cliente ya escrito para Lomelí (mailto, sin cuentas ni costo). */
+  const mail = (asunto, m) => 'mailto:' + D.correo + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(m);
   const params = () => new URLSearchParams(location.search);
   const KEYS = {inv: 'lomeli-inventory-v3', fav: 'lomeli-favorites-v1', acc: 'lomeli-account-v1', citas: 'lomeli-citas-v1', pre: 'lomeli-ventas-v1', leads: 'lomeli-leads-v1', alerts: 'lomeli-alerts-v1', cookies: 'lomeli-cookies-v1'};
   function get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback } catch { return fallback } }
@@ -287,7 +289,7 @@ window.L = (() => {
   }
 
   chrome();
-  return {me, profileReady, logo, plan, priceBlock, specsLine, AUTO_PCT, AUTO_MAX, AUTO_TERMS, BANK_TERMS, MAX_PCT, historial, banksFor, bankQuote, desde, convenio, verify, profile, saveProfile, newCode, PHONE_COS, D, $, $$, esc, money, num, wa, params, KEYS, get, put, LEGAL, cars, publicCars, find, saveCars, resetCars, name, fullName, photos, cover, okPhoto, quote, monthly,
+  return {me, profileReady, logo, plan, priceBlock, specsLine, AUTO_PCT, AUTO_MAX, AUTO_TERMS, BANK_TERMS, MAX_PCT, historial, banksFor, bankQuote, desde, convenio, verify, profile, saveProfile, newCode, PHONE_COS, D, $, $$, esc, money, num, wa, mail, params, KEYS, get, put, LEGAL, cars, publicCars, find, saveCars, resetCars, name, fullName, photos, cover, okPhoto, quote, monthly,
     typePhoto, favs, isFav, toggleFav, syncFavs, account, session, setSession, list, add, update, remove, folio, toast, heart, waIcon, tags, card, cardsLegal, reviewsHTML, faqHTML, branchesHTML, kitHTML, typeSVG,
     fmtDay, addAlert, isDate, api, apiUrl, src, ready, online: () => online, send, setCars, saveCar, deleteCar, restoreCars, loadAdminCars, uploadPhoto};
 })();

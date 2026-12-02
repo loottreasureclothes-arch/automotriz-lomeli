@@ -147,5 +147,5 @@ window.LOMELI_DATA = (() => {
   ];
 
   return {vehicles, terms, banks, credito, convenios, branches, kit, reviews, faq, sellFaq, creditFaq, blog,
-    whatsapp: '524499078817', phone: '449 907 8817', types: ['SUV', 'Sedán', 'Pick Up', 'Hatchback']};
+    whatsapp: '524499078817', phone: '449 907 8817', correo: 'automotrizlomeliags@gmail.com', types: ['SUV', 'Sedán', 'Pick Up', 'Hatchback']};
 })();
