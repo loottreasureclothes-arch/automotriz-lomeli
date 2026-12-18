@@ -270,7 +270,7 @@
   const buscador = (k, ph) => `<label class="buscar"><span class="sr">Buscar</span>${ico('buscar')}<input class="input" type="search" data-busca="${k}" value="${esc(busca[k])}" placeholder="${esc(ph)}"></label>`;
   const wa = (tel, msg) => /^\d{10}$/.test(tel || '') ? `<a class="btn btnWa btnChico" target="_blank" rel="noopener" href="https://wa.me/52${tel}?text=${encodeURIComponent(msg)}">${ico('wa', 'i16')}WhatsApp</a>` : '';
   const nombreAuto = c => (c.title || `${c.marca} ${c.modelo} ${c.version || ''} ${c.year || ''}`).replace(/\s+/g, ' ').trim();
-  const portada = c => { const p = (c.photos || []).find(x => !esVideo(x)); if (p) return src(p); const m = String(c.marca || '').toLowerCase(); return MARCAS.includes(m) ? `/assets/marcas/${m}.svg` : '/assets/logo.svg' };
+  const portada = c => { const p = (c.photos || []).find(x => !esVideo(x)); if (p) return src(p); const m = String(c.marca || '').toLowerCase(); return MARCAS.includes(m) ? `/assets/marcas/${m}.svg` : '/assets/logo.svg?v=2' };
   const nombreSol = r => { const p = r.p || {}; return [p.nombre, p.paterno, p.materno].filter(Boolean).join(' ') || 'Sin nombre' };
   const clienteDe = (k, r) => k === 'solicitudes' ? nombreSol(r) : r.name;
   const telDe = (k, r) => k === 'solicitudes' ? r.p?.tel : r.phone;
